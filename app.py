@@ -30,7 +30,6 @@ from flask_cors import CORS
 from accounts.db import init_db
 from accounts.service import AccountError, authenticate, change_password, get_user, register
 from attribute_noise.attribute_handling import (
-    DuplicateHandlingChoice,
     DuplicateKeep,
     HandlingAction,
     HandlingChoice,
@@ -42,7 +41,6 @@ from attribute_noise.config import (
     ColumnNoiseConfig,
     CompareOperator,
     CrossFieldRuleConfig,
-    DuplicateRowConfig,
     NoiseType,
     RuleType,
     RuleValueType,
@@ -51,9 +49,7 @@ from attribute_noise.cross_field_rules import FormulaError, analyze_functional_d
 from attribute_noise.expression_rules import ExpressionError, column_value_counts, evaluate_conditional, evaluate_expression
 from attribute_noise.detectors import INTEGER_RE, detect_outlier, iqr_degenerate_info
 from attribute_noise.pipeline import (
-    NoiseFinding,
     detect_noise,
-    get_flagged_rows,
     guess_column_dtype,
     guess_date_format,
     load_data,
@@ -96,17 +92,17 @@ from converters.transform import (
     json_text_to_csv,
 )
 
-# MỚI (tài khoản đăng nhập): phục vụ luôn frontend/ từ ĐÚNG Flask này
-# (static_folder="frontend", static_url_path="" -- file frontend/style.css
-# tự có sẵn ở URL "/style.css", khớp đúng đường dẫn tương đối index.html
-# đang dùng, không cần sửa gì bên HTML/JS). LÝ DO bắt buộc phải làm vậy:
+# Phục vụ luôn frontend/ từ ĐÚNG Flask này (static_folder="frontend",
+# static_url_path="" -- file frontend/style.css tự có sẵn ở URL "/style.css",
+# khớp đúng đường dẫn tương đối workspace.html đang dùng, không cần sửa gì bên
+# HTML/JS). LÝ DO bắt buộc phải làm vậy:
 # đăng nhập dùng session (cookie) -- cookie chỉ gửi kèm request đáng tin cậy
 # khi frontend VÀ backend nằm CÙNG 1 "origin" (cùng domain+port). Trước đây
 # frontend mở riêng (file:// hoặc 1 static server khác port) nên LÀ 2 origin
 # khác nhau với backend -- cookie đăng nhập sẽ không gửi kèm được 1 cách
 # đáng tin cậy (trình duyệt hiện đại chặn/giới hạn cookie "cross-site" khá
 # chặt). Gộp chung 1 origin giải quyết TẬN GỐC vấn đề này, không cần đụng
-# tới hàng chục chỗ gọi fetch() rải rác trong script.js.
+# tới hàng chục chỗ gọi fetch() rải rác trong frontend/*.js.
 app = Flask(__name__, static_folder="frontend", static_url_path="")
 
 # secret_key: Flask dùng để KÝ (sign) cookie session, chống giả mạo/sửa nội
@@ -154,8 +150,8 @@ app.secret_key = _load_secret_key()
 # CORS: cho phép trình duyệt gọi API này dù frontend chạy ở 1 origin khác.
 # Giờ frontend đã được phục vụ CÙNG origin (xem trên) nên về lý thuyết không
 # còn bắt buộc nữa, nhưng vẫn giữ lại -- không hại gì, và lỡ có ai mở
-# frontend/index.html kiểu cũ (vd đang phát triển dở, mở trực tiếp bằng
-# trình duyệt) thì các API KHÔNG CẦN đăng nhập (vd health check) vẫn gọi được.
+# frontend/workspace.html trực tiếp bằng trình duyệt (kiểu file://) thì các API
+# KHÔNG CẦN đăng nhập (vd health check) vẫn gọi được.
 CORS(app)
 
 init_db()  # tạo bảng users trong SQLite nếu chưa có -- an toàn gọi nhiều lần
@@ -169,17 +165,17 @@ UPLOAD_DIR.mkdir(exist_ok=True)
 # khi server restart, và không chạy được nếu có nhiều server cùng lúc.
 UPLOADED_FILES: dict[str, "pd.DataFrame"] = {}
 
-# Lưu tạm DataFrame ĐÃ LÀM SẠCH (sau /api/apply-handling), key = download_id --
-# tách riêng dict này với UPLOADED_FILES để không bao giờ ghi đè lên file gốc
-# (người dùng có thể muốn thử nhiều phương án xử lý khác nhau trên cùng 1 file
-# upload, không nên làm mất bản gốc).
+# Lưu tạm DataFrame sẵn sàng TẢI VỀ (do /api/export-working đóng gói), key =
+# download_id -- tách riêng dict này với UPLOADED_FILES để không bao giờ ghi đè
+# lên file gốc (người dùng có thể muốn thử nhiều phương án xử lý khác nhau trên
+# cùng 1 file upload, không nên làm mất bản gốc).
 CLEANED_FILES: dict[str, "pd.DataFrame"] = {}
 
 # Bản "đang làm việc" của từng file -- khác UPLOADED_FILES (bản GỐC, không bao
 # giờ đổi) ở chỗ WORKING_FILES bị SỬA DẦN qua nhiều lần gọi
-# /api/apply-handling-partial (Bước 5 giờ xử lý TỪNG NHÓM lỗi một, không phải
-# 1 lần bấm áp dụng hết như trước). Chỉ tạo (copy từ UPLOADED_FILES) khi lần
-# đầu người dùng bấm "Áp dụng" cho 1 nhóm nào đó -- xem _get_working_df().
+# /api/class-noise/apply (bước Xử lý của hướng Nhãn sai: mỗi lần Áp dụng sửa nhãn /
+# xoá một nhóm dòng nghi ngờ, rồi hoàn tác được). Chỉ tạo (copy từ UPLOADED_FILES) khi lần
+# đầu người dùng bấm "Áp dụng" -- xem _get_working_df().
 WORKING_FILES: dict[str, "pd.DataFrame"] = {}
 
 # MỚI (tài khoản đăng nhập, multi-user THẬT): ghi nhớ "file_id/download_id
@@ -274,25 +270,25 @@ def _purge_expired_before_request():
 
 
 # ---------------------------------------------------------------------------
-# Lịch sử xử lý ở Bước 5 -- phục vụ nút "Hoàn tác" + nhật ký thao tác.
+# Lịch sử xử lý của hướng Nhãn sai (bước Xử lý) -- phục vụ nút "Hoàn tác" +
+# nhật ký thao tác.
 #
 # HANDLING_HISTORY[file_id] là danh sách (CŨ -> MỚI) các lần "Áp dụng" ĐÃ GHI
 # THẬT lên bản đang làm việc (dry_run KHÔNG bao giờ ghi vào đây). Mỗi phần tử
 # là 1 dict:
-#   group_key    -- "cột|loại noise" hoặc "duplicate_row" (để FE biết nhóm nào
-#                   đã xử lý, dựng lại nút "Xem sau xử lý" sau khi hoàn tác)
-#   column / noise_type -- nhóm lỗi vừa xử lý (column = None với duplicate_row)
-#   actions      -- {tên hành động: số dòng}, vd {"remove_row": 4}
+#   group_key    -- "class_noise" (nhãn của bước xử lý Nhãn sai)
+#   column / noise_type -- cột nhãn vừa xử lý / "class_noise"
+#   actions      -- {tên hành động: số dòng}, vd {"remove_row": 4, "relabel": 15}
 #   rows_removed / cells_changed -- tác động THẬT đo được (không phải số dòng
-#                   người dùng tick), vd 1 dòng đã bị xoá từ lần trước sẽ không
+#                   người dùng chọn), vd 1 dòng đã bị xoá từ lần trước sẽ không
 #                   được tính lại
 #   rows_before / rows_after -- tổng số dòng trước/sau
 #   snapshot     -- DataFrame TRƯỚC khi áp dụng bước này (hoặc None nếu không
 #                   còn hoàn tác được bước này nữa). Không bao giờ gửi cho FE.
 #
 # Vì sao lưu snapshot bằng THAM CHIẾU mà không cần .copy(): mọi lần sửa đều
-# tạo ra DataFrame MỚI (apply_handling() bắt đầu bằng df.copy(), còn xoá trùng
-# dòng dùng df.drop() -- cả hai đều trả về object mới), không có chỗ nào sửa
+# tạo ra DataFrame MỚI (đổi nhãn làm trên bản df.copy(), xoá dòng dùng
+# df.drop() -- cả hai đều trả về object mới), không có chỗ nào sửa
 # tại chỗ lên DataFrame đang nằm trong WORKING_FILES. Nên DataFrame "trước khi
 # sửa" cứ giữ nguyên là được, không tốn thêm 1 bản copy riêng.
 #
@@ -377,9 +373,9 @@ def _history_payload(file_id: str) -> dict:
 
 def _summarize_change(before, after, column):
     """Đo tác động THẬT của 1 lần xử lý: (số dòng bị xoá, số ô bị sửa giá trị).
-    Dùng chung cho dry_run (hiện "Sẽ xoá N dòng") lẫn nhật ký lịch sử, để 2 nơi
-    luôn cùng 1 con số. Ô "bị sửa" chỉ đếm trên cột `column` (None = xoá trùng
-    dòng, không sửa ô nào) và chỉ trên các dòng CÒN LẠI sau xử lý."""
+    Dùng cho dry_run của các tool Cần cấu hình (hiện "Sẽ xoá N dòng"). Ô "bị sửa"
+    chỉ đếm trên cột `column` (None = không đếm ô nào, chỉ đo số dòng bị xoá) và
+    chỉ trên các dòng CÒN LẠI sau xử lý."""
     rows_removed = len(before) - len(after)
     cells_changed = 0
     if column is not None and column in before.columns:
@@ -390,56 +386,14 @@ def _summarize_change(before, after, column):
     return rows_removed, cells_changed
 
 
-def _detect_config_from_partial_payload(payload: dict):
-    """Đọc phần cấu hình detect (column_configs, cross_field_rules,
-    duplicate_row) trong payload của các route Bước 5 -- để chạy lại
-    detect_noise() trên bản mới sau khi sửa/hoàn tác/quay về gốc. Dùng chung cho
-    /api/apply-handling-partial, /api/undo-handling, /api/reset-working."""
-    column_configs = [_config_from_json(item) for item in payload.get("column_configs", [])]
-    cross_field_rules = [
-        _cross_field_rule_from_json(item) for item in payload.get("cross_field_rules", [])
-    ]
-    duplicate_payload = payload.get("duplicate_row")
-    duplicate_row_config = (
-        DuplicateRowConfig(subset_columns=duplicate_payload.get("subset_columns"))
-        if duplicate_payload
-        else None
-    )
-    return column_configs, cross_field_rules, duplicate_row_config
-
-
-def _build_detect_response(df, findings) -> dict:
-    """Đóng gói kết quả detect thành đúng dạng JSON như /api/detect-noise
-    (FE tái dùng thẳng renderStep4()). row_number = index + 1 (xem quyết định
-    thiết kế #5 trong CLAUDE.md)."""
-    flagged_rows_df = get_flagged_rows(df, findings)
-    flagged_rows_out = flagged_rows_df.copy()
-    flagged_rows_out.insert(0, "row_number", flagged_rows_out.index + 1)
-    return {
-        "total_rows": len(df),
-        "total_flagged_rows": len(flagged_rows_df),
-        "findings": [
-            {
-                "row_number": int(f.row_index) + 1,
-                "column": f.column,
-                "noise_type": f.noise_type,
-                "value": f.value,
-            }
-            for f in findings
-        ],
-        "flagged_rows": flagged_rows_out.to_dict(orient="records"),
-    }
-
-
 @app.route("/")
 def serve_frontend():
     """Trả về frontend/workspace.html -- giao diện "Denoise" mới, GỘP luôn
     trang chủ/Guide/Security/Privacy (công khai, khách xem được không cần
     đăng nhập) lẫn các công cụ (Cần cấu hình, Class Noise, Free Tools,
     Convert, Hồ sơ -- những mục này tự bật form đăng nhập nếu chưa có tài
-    khoản). Đây là "mặt tiền" thật sự của web, thay cho landing.html + index.html
-    cũ (2 file cũ vẫn còn trong frontend/ và vẫn mở được qua /landing.html,
-    /index.html nhờ static_folder, chỉ là "/" không trỏ vào đó nữa).
+    khoản). Đây là "mặt tiền" thật sự của web (giao diện cũ index.html /
+    landing.html đã được dọn khỏi frontend/).
     Flask tự phục vụ các file tĩnh còn lại (workspace.css, workspace.js,
     style.css...) nhờ static_folder="frontend" đã khai báo ở trên, không cần
     route riêng cho từng file."""
@@ -528,8 +482,8 @@ def auth_logout():
 @app.route("/api/auth/me", methods=["GET"])
 def auth_me():
     """Frontend gọi route này lúc tải trang để biết "ai đang đăng nhập"
-    (hoặc chưa đăng nhập ai cả) -- quyết định hiện thẳng Bước 1 hay bắt
-    đăng nhập trước. Trả {"user": null} thay vì lỗi 401 vì đây là trạng
+    (hoặc chưa đăng nhập ai cả) -- quyết định hiện thẳng tên tài khoản hay
+    hiện form đăng nhập. Trả {"user": null} thay vì lỗi 401 vì đây là trạng
     thái BÌNH THƯỜNG (chưa đăng nhập), không phải lỗi."""
     user_id = session.get("user_id")
     if user_id is None:
@@ -560,14 +514,13 @@ def auth_change_password():
 @app.route("/api/upload", methods=["POST"])
 @login_required
 def upload_file():
-    """Bước 1: Frontend gửi file CSV/Excel lên đây.
+    """Hướng Nhãn sai, Bước 1: Frontend gửi file CSV/Excel lên đây.
 
     Trả về file_id (để các request sau tham chiếu tới đúng file này), danh
-    sách tên cột, và `guessed_dtypes` -- **MỚI**: đoán sẵn kiểu dữ liệu hợp
-    lý nhất cho TỪNG cột (`guess_column_dtype()`, xem pipeline.py) để frontend
-    TỰ CHỌN SẴN trong dropdown "Kiểu dữ liệu" ở Bước 3, đỡ người dùng phải tự
-    đổi từng cột một (mặc định cũ luôn là "text" cho mọi cột). Chỉ là gợi ý --
-    người dùng vẫn đổi lại bình thường, backend không ép buộc gì.
+    sách tên cột, và `guessed_dtypes` -- đoán sẵn kiểu dữ liệu hợp lý nhất
+    cho TỪNG cột (`guess_column_dtype()`, xem pipeline.py) để frontend biết
+    cột nào là cột số (chỉ cột số mới tick được làm đặc trưng ở bước Nhãn &
+    đặc trưng). Chỉ là gợi ý, backend không ép buộc gì.
     """
     file = request.files.get("file")
     if file is None:
@@ -664,110 +617,10 @@ def _cross_field_rule_from_json(item: dict) -> CrossFieldRuleConfig:
     )
 
 
-@app.route("/api/detect-noise", methods=["POST"])
-def detect_noise_api():
-    """Bước 2: Frontend gửi lên file_id (từ bước upload) + cấu hình noise
-    của từng cột (JSON) mà user đã chọn trên giao diện.
-
-    Route này chỉ làm nhiệm vụ "phiên dịch" JSON <-> Python object, còn việc
-    detect thật sự vẫn do detect_noise() trong attribute_noise/pipeline.py làm.
-    """
-    payload = request.get_json()
-    file_id = payload.get("file_id")
-    owner_error = _require_file_owner(file_id)
-    if owner_error:
-        return owner_error
-    # Detect trên bản ĐANG LÀM VIỆC nếu người dùng đã xử lý ở Bước 5 (còn chưa thì
-    # là bản gốc). Trước đây luôn detect trên bản GỐC, nên Detect lại từ Bước 3 sau
-    # khi đã xử lý sẽ hiện lại đúng những lỗi đã sửa/xoá, lệch với bản đang làm việc
-    # và lịch sử trên server (Bước 5 báo "đã xử lý" mà dữ liệu không đổi). Bản đang
-    # làm việc luôn khớp với những gì Bước 5 đang thao tác nên 2 bước nhất quán;
-    # muốn detect lại từ đầu thì bấm "Về dữ liệu gốc" ở Bước 5.
-    df = _peek_working_df(file_id)
-    if df is None:
-        return jsonify({"error": "file_id không tồn tại, hãy upload lại file"}), 404
-
-    # "Phiên dịch" toàn bộ JSON của request thành các object Python mà
-    # detect_noise() cần. Việc này (parse rule_type/operator/value_type từ
-    # chuỗi JSON, hoặc formula sai cú pháp) CÓ THỂ lỗi nếu người dùng khai
-    # rule sai (vd chọn cột không tồn tại, gõ formula sai) -- nên bọc trong
-    # try/except để trả lỗi rõ ràng (400) cho FE hiển thị, thay vì để Flask
-    # trả lỗi 500 chung không rõ nguyên nhân.
-    try:
-        column_configs = [_config_from_json(item) for item in payload.get("column_configs", [])]
-
-        duplicate_row_config = None
-        if payload.get("check_duplicate_row"):
-            duplicate_row_config = DuplicateRowConfig(
-                subset_columns=payload.get("duplicate_subset_columns")
-            )
-
-        cross_field_rules = [
-            _cross_field_rule_from_json(item) for item in payload.get("cross_field_rules", [])
-        ]
-
-        findings = detect_noise(
-            df,
-            column_configs,
-            duplicate_row_config=duplicate_row_config,
-            cross_field_rules=cross_field_rules,
-        )
-    except (FormulaError, ValueError, KeyError, TypeError, re.error) as exc:
-        return jsonify({"error": f"Cấu hình rule/noise không hợp lệ: {exc}"}), 400
-
-    flagged_rows_df = get_flagged_rows(df, findings)
-
-    # Pandas đánh số dòng bắt đầu từ 0 (dòng dữ liệu đầu tiên = 0), nhưng hầu
-    # hết công cụ xem CSV/spreadsheet (Excel, PyCharm CSV viewer...) đánh số
-    # dòng dữ liệu bắt đầu từ 1. Cộng thêm 1 ở đây để "row_number" trả về
-    # khớp với số dòng người dùng nhìn thấy khi mở file bằng các công cụ đó,
-    # tránh nhầm lẫn kiểu lệch 1 dòng.
-    flagged_rows_out = flagged_rows_df.copy()
-    flagged_rows_out.insert(0, "row_number", flagged_rows_out.index + 1)
-    flagged_rows_json = flagged_rows_out.to_dict(orient="records")
-
-    return jsonify(
-        {
-            "total_rows": len(df),
-            "total_flagged_rows": len(flagged_rows_df),
-            "findings": [
-                {
-                    "row_number": int(f.row_index) + 1,
-                    "column": f.column,
-                    "noise_type": f.noise_type,
-                    "value": f.value,
-                }
-                for f in findings
-            ],
-            "flagged_rows": flagged_rows_json,
-        }
-    )
-
-
-def _handling_choice_from_json(item: dict) -> HandlingChoice:
-    """Convert 1 object JSON (frontend gửi lên ở Bước 4 -- xử lý noise) thành
-    HandlingChoice, vai trò giống _config_from_json()/_cross_field_rule_from_json()
-    ở trên nhưng cho lựa chọn XỬ LÝ thay vì lựa chọn DETECT."""
-    return HandlingChoice(
-        column=item["column"],
-        noise_type=NoiseType(item["noise_type"]),
-        action=HandlingAction(item["action"]),
-        fixed_value=item.get("fixed_value"),
-    )
-
-
-def _duplicate_handling_from_json(item: dict) -> DuplicateHandlingChoice:
-    return DuplicateHandlingChoice(
-        keep=DuplicateKeep(item.get("keep", "first")),
-        subset_columns=item.get("subset_columns"),
-    )
-
-
 @app.route("/api/class-noise/detect", methods=["POST"])
 def class_noise_detect_api():
-    """Hướng Class Noise, Bước 3 -> 4: frontend gửi lên file_id (từ /api/upload,
-    DÙNG CHUNG với hướng attribute -- không có endpoint upload riêng) +
-    label_column + feature_columns + method (+ tham số riêng từng method).
+    """Hướng Class Noise, bước phát hiện: frontend gửi lên file_id (từ /api/upload)
+    + label_column + feature_columns + method (+ tham số riêng từng method).
 
     **method** (các giá trị còn dùng):
       - "single_learning" (mặc định, giữ nguyên hành vi cũ): Random Forest +
@@ -1378,349 +1231,11 @@ def class_noise_reset_api():
         return jsonify(_class_noise_state_payload(file_id, label_column))
 
 
-@app.route("/api/apply-handling", methods=["POST"])
-def apply_handling_api():
-    """Bước 4: Frontend gửi lên file_id + LẠI đúng column_configs đã dùng ở
-    Bước 2 (để backend tự chạy detect_noise() lại, đảm bảo xử lý ĐÚNG những ô
-    người dùng đã thấy ở Bước 3, không tin tưởng 1 danh sách findings do FE tự
-    gửi lên) + danh sách handling_choices (mỗi lựa chọn ứng với 1 cặp cột +
-    loại noise) + tuỳ chọn duplicate_handling.
-
-    Trả về thống kê (số dòng bị xoá, số dòng còn lại) + download_id để gọi
-    /api/download/<download_id> tải file CSV đã làm sạch.
-    """
-    payload = request.get_json()
-    file_id = payload.get("file_id")
-    owner_error = _require_file_owner(file_id)
-    if owner_error:
-        return owner_error
-    df = UPLOADED_FILES.get(file_id)
-    if df is None:
-        return jsonify({"error": "file_id không tồn tại, hãy upload lại file"}), 404
-
-    try:
-        column_configs = [_config_from_json(item) for item in payload.get("column_configs", [])]
-        handling_choices = [
-            _handling_choice_from_json(item) for item in payload.get("handling_choices", [])
-        ]
-
-        duplicate_row_config = None
-        duplicate_handling_choice = None
-        duplicate_payload = payload.get("duplicate_handling")
-        if duplicate_payload:
-            duplicate_row_config = DuplicateRowConfig(
-                subset_columns=duplicate_payload.get("subset_columns")
-            )
-            duplicate_handling_choice = _duplicate_handling_from_json(duplicate_payload)
-
-        # Chạy lại detect_noise() với ĐÚNG config đã dùng ở Bước 2 -- không
-        # cần cross_field_rules vì bảng quyết định handling (CLAUDE.md mục 6)
-        # hiện chưa có hành động xử lý cho rule liên cột, chỉ cho 7 loại
-        # attribute noise + duplicate_row.
-        findings = detect_noise(df, column_configs, duplicate_row_config=duplicate_row_config)
-
-        cleaned_df, stats = apply_handling(
-            df,
-            column_configs,
-            findings,
-            handling_choices,
-            duplicate_handling=duplicate_handling_choice,
-        )
-    except (FormulaError, ValueError, KeyError, TypeError) as exc:
-        return jsonify({"error": f"Cấu hình xử lý không hợp lệ: {exc}"}), 400
-
-    download_id = str(uuid.uuid4())
-    CLEANED_FILES[download_id] = cleaned_df
-    DOWNLOAD_OWNERS[download_id] = session["user_id"]
-
-    return jsonify({**stats, "download_id": download_id})
-
-
-@app.route("/api/apply-handling-partial", methods=["POST"])
-def apply_handling_partial_api():
-    """Bước 5 (kiểu mới -- xử lý TỪNG NHÓM, TỪNG DÒNG được tick chọn, không
-    bắt buộc xử lý hết 1 lượt như /api/apply-handling cũ):
-
-    Payload:
-      - file_id, column_configs, cross_field_rules, duplicate_row (subset_columns) --
-        dùng để chạy lại detect_noise() SAU khi sửa, để FE biết còn lỗi gì.
-      - column: tên cột (None nếu noise_type = "duplicate_row").
-      - noise_type: 1 trong 7 loại, hoặc "duplicate_row".
-      - rows: danh sách [{"row_number": 101, "action": "impute_mean"},
-        {"row_number": 140, "action": "fixed_value", "fixed_value": "30"}, ...]
-        -- MỖI DÒNG có thể chọn 1 hành động RIÊNG (khác hẳn bản trước chỉ cho
-        1 action dùng chung cho cả lượt gọi), vì trên FE giờ mỗi dòng trong
-        bảng chi tiết có 1 dropdown xử lý của chính nó. Với noise_type =
-        "duplicate_row" thì field "action" của mỗi dòng bị bỏ qua (luôn hiểu
-        là xoá dòng đó, không có hành động nào khác hợp lý).
-      - dry_run (tuỳ chọn, mặc định false): true = "CHẠY THỬ" -- tính đúng như
-        thật trên bản sao nhưng KHÔNG ghi gì (không đụng WORKING_FILES, không
-        ghi lịch sử, không tạo bản đang làm việc nếu chưa có), chỉ trả về
-        {dry_run, rows_before, rows_after, rows_removed, cells_changed} để FE
-        hiện "Sẽ xoá N dòng (a -> b)" cho người dùng xác nhận TRƯỚC khi áp dụng thật.
-
-    Chạy thật: sửa lên bản "đang làm việc" (WORKING_FILES[file_id]), ghi 1 bước
-    vào lịch sử (để hoàn tác được), rồi trả về NGUYÊN VẸN response giống
-    /api/detect-noise (để FE tái dùng renderStep4() hiển thị luôn số lỗi CÒN
-    LẠI sau khi xử lý xong nhóm này) cộng thêm field "history".
-    """
-    payload = request.get_json()
-    owner_error = _require_file_owner(payload.get("file_id"))
-    if owner_error:
-        return owner_error
-    with HANDLING_LOCK:
-        return _apply_handling_partial(payload)
-
-
-def _apply_handling_partial(payload: dict):
-    """Phần ruột của /api/apply-handling-partial, tách riêng để route chạy TRỌN
-    nó trong HANDLING_LOCK (đọc bản đang làm việc -> sửa -> ghi lại là 1 khối,
-    không để request khác chen vào giữa)."""
-    file_id = payload.get("file_id")
-    dry_run = _as_bool(payload.get("dry_run"))
-    # Chạy thử chỉ ĐỌC (không tạo bản đang làm việc); chạy thật mới tạo nếu chưa có.
-    df = _peek_working_df(file_id) if dry_run else _get_working_df(file_id)
-    if df is None:
-        return jsonify({"error": "file_id không tồn tại, hãy upload lại file"}), 404
-
-    try:
-        column_configs, cross_field_rules, duplicate_row_config = _detect_config_from_partial_payload(
-            payload
-        )
-
-        noise_type = payload["noise_type"]
-        rows_payload = payload.get("rows", [])
-
-        # `df` = bản TRƯỚC khi sửa (giữ nguyên, không bị đụng tới); `new_df` =
-        # kết quả sau khi sửa. Cả apply_handling() lẫn df.drop() đều trả về
-        # DataFrame MỚI nên `df` không bao giờ bị sửa tại chỗ -- đó là lý do
-        # dùng thẳng `df` làm snapshot hoàn tác được (xem HANDLING_HISTORY).
-        new_df = df
-        action_counts: dict[str, int] = {}
-
-        if noise_type == "duplicate_row":
-            # Trùng dòng: chỉ có 1 hành động hợp lý là XOÁ các dòng được tick
-            # -- không đi qua apply_handling() vì đó là hàm xử lý theo CỘT,
-            # còn đây là xoá thẳng theo row_index, không gắn với cột nào.
-            column = None
-            row_indices = [int(item["row_number"]) - 1 for item in rows_payload]
-            existing = [i for i in row_indices if i in df.index]
-            new_df = df.drop(index=existing)
-            if existing:
-                action_counts["remove_row"] = len(existing)
-        else:
-            column = payload["column"]
-            # Gom các dòng theo TỪNG hành động khác nhau -- mỗi dòng có thể tự
-            # chọn cách xử lý riêng (vd dòng A điền trung bình, dòng B điền
-            # tay), nên không thể gộp chung 1 HandlingChoice cho cả lượt gọi
-            # như trước; xử lý tuần tự từng nhóm hành động trên CÙNG 1 df,
-            # kết quả của nhóm trước làm đầu vào cho nhóm sau.
-            rows_by_action: dict[tuple[str, str | None], list[int]] = {}
-            for item in rows_payload:
-                action_key = (item["action"], item.get("fixed_value"))
-                rows_by_action.setdefault(action_key, []).append(int(item["row_number"]) - 1)
-
-            for (action_value, fixed_value), row_indices in rows_by_action.items():
-                fake_findings = [
-                    NoiseFinding(row_index=i, column=column, noise_type=noise_type, value=None)
-                    for i in row_indices
-                    if i in df.index
-                ]
-                if not fake_findings:
-                    continue
-                choice = HandlingChoice(
-                    column=column,
-                    noise_type=NoiseType(noise_type),
-                    action=HandlingAction(action_value),
-                    fixed_value=fixed_value,
-                )
-                new_df, _stats = apply_handling(new_df, column_configs, fake_findings, [choice])
-                action_counts[action_value] = action_counts.get(action_value, 0) + len(fake_findings)
-
-        rows_removed, cells_changed = _summarize_change(df, new_df, column)
-
-        if dry_run:
-            return jsonify(
-                {
-                    "dry_run": True,
-                    "rows_before": len(df),
-                    "rows_after": len(new_df),
-                    "rows_removed": rows_removed,
-                    "cells_changed": cells_changed,
-                }
-            )
-
-        # Detect lại trên bản MỚI để FE biết chính xác còn lỗi gì -- phần vừa
-        # xử lý xong sẽ tự biến mất khỏi kết quả. PHẢI chạy TRƯỚC khi ghi bất cứ
-        # thứ gì: nếu detect lỗi (cấu hình sai...) thì route trả 400 mà dữ liệu và
-        # lịch sử vẫn nguyên vẹn, thay vì "báo lỗi nhưng dữ liệu đã bị sửa".
-        findings = detect_noise(
-            new_df,
-            column_configs,
-            duplicate_row_config=duplicate_row_config,
-            cross_field_rules=cross_field_rules,
-        )
-
-        # Chỉ ghi lịch sử khi bước này THẬT SỰ làm thay đổi dữ liệu -- vd chọn
-        # "Giữ nguyên" hoặc xử lý các dòng đã bị xoá từ lần trước thì không có gì
-        # để hoàn tác, đừng làm đầy nhật ký bằng các bước rỗng.
-        if rows_removed or cells_changed:
-            _record_history(
-                file_id,
-                {
-                    "group_key": "duplicate_row" if column is None else f"{column}|{noise_type}",
-                    "column": column,
-                    "noise_type": noise_type,
-                    "actions": action_counts,
-                    "rows_removed": rows_removed,
-                    "cells_changed": cells_changed,
-                    "rows_before": len(df),
-                    "rows_after": len(new_df),
-                },
-                snapshot_df=df,
-            )
-        WORKING_FILES[file_id] = new_df
-    except (FormulaError, ValueError, KeyError, TypeError, re.error) as exc:
-        return jsonify({"error": f"Cấu hình xử lý không hợp lệ: {exc}"}), 400
-
-    return jsonify(
-        {
-            **_build_detect_response(new_df, findings),
-            "history": _history_payload(file_id),
-            "applied": {"rows_removed": rows_removed, "cells_changed": cells_changed},
-        }
-    )
-
-
-@app.route("/api/undo-handling", methods=["POST"])
-def undo_handling_api():
-    """Bước 5 (nút "Hoàn tác"): lùi lại 1 bước -- đặt bản đang làm việc về đúng
-    trạng thái TRƯỚC lần "Áp dụng" gần nhất (lấy từ snapshot đã lưu trong
-    HANDLING_HISTORY), gỡ bước đó khỏi lịch sử, rồi detect lại để FE dựng lại
-    danh sách nhóm lỗi cho khớp.
-
-    Payload: file_id + column_configs/cross_field_rules/duplicate_row (cùng
-    dạng với /api/apply-handling-partial, để chạy lại detect_noise()).
-    Trả về: response dạng /api/detect-noise + "history".
-
-    Lỗi 409 nếu không có gì để hoàn tác, hoặc bước gần nhất đã quá cũ/bảng quá
-    lớn nên không còn snapshot (khi đó chỉ còn cách "Về dữ liệu gốc").
-    """
-    payload = request.get_json()
-    owner_error = _require_file_owner(payload.get("file_id"))
-    if owner_error:
-        return owner_error
-    with HANDLING_LOCK:
-        return _undo_handling(payload)
-
-
-def _undo_handling(payload: dict):
-    """Phần ruột của /api/undo-handling (chạy trong HANDLING_LOCK, xem route)."""
-    file_id = payload.get("file_id")
-    if file_id not in UPLOADED_FILES:
-        return jsonify({"error": "file_id không tồn tại, hãy upload lại file"}), 404
-
-    history = HANDLING_HISTORY.get(file_id, [])
-    if not history:
-        return jsonify({"error": "Chưa có bước xử lý nào để hoàn tác."}), 409
-    last = history[-1]
-    if last["snapshot"] is None:
-        return jsonify(
-            {
-                "error": (
-                    "Không hoàn tác được bước này (bảng quá lớn, hoặc đã vượt quá "
-                    f"{MAX_UNDO_STEPS} bước gần nhất). Hãy dùng \"Về dữ liệu gốc\"."
-                )
-            }
-        ), 409
-
-    try:
-        column_configs, cross_field_rules, duplicate_row_config = _detect_config_from_partial_payload(
-            payload
-        )
-        restored = last["snapshot"]
-        findings = detect_noise(
-            restored,
-            column_configs,
-            duplicate_row_config=duplicate_row_config,
-            cross_field_rules=cross_field_rules,
-        )
-    except (FormulaError, ValueError, KeyError, TypeError, re.error) as exc:
-        # Lỗi cấu hình -> chưa đụng gì vào dữ liệu/lịch sử, người dùng thử lại được.
-        return jsonify({"error": f"Cấu hình không hợp lệ: {exc}"}), 400
-
-    # Chỉ sau khi mọi thứ trên đã thành công mới thật sự ghi (tránh hoàn tác dở dang).
-    history.pop()
-    WORKING_FILES[file_id] = restored
-    return jsonify({**_build_detect_response(restored, findings), "history": _history_payload(file_id)})
-
-
-@app.route("/api/reset-working", methods=["POST"])
-def reset_working_api():
-    """Bước 5 (nút "Về dữ liệu gốc"): bỏ TOÀN BỘ các lần xử lý, quay về đúng bản
-    người dùng đã upload. Rất đơn giản vì UPLOADED_FILES không bao giờ bị sửa:
-    chỉ cần xoá bản đang làm việc + lịch sử, lần Áp dụng kế tiếp sẽ tự copy lại
-    từ bản gốc (xem _get_working_df()). Luôn dùng được, kể cả khi file quá lớn
-    để có snapshot hoàn tác.
-
-    Payload/response: giống /api/undo-handling (response dạng detect + "history",
-    lúc này history rỗng).
-    """
-    payload = request.get_json()
-    owner_error = _require_file_owner(payload.get("file_id"))
-    if owner_error:
-        return owner_error
-    with HANDLING_LOCK:
-        return _reset_working(payload)
-
-
-def _reset_working(payload: dict):
-    """Phần ruột của /api/reset-working (chạy trong HANDLING_LOCK, xem route)."""
-    file_id = payload.get("file_id")
-    original = UPLOADED_FILES.get(file_id)
-    if original is None:
-        return jsonify({"error": "file_id không tồn tại, hãy upload lại file"}), 404
-
-    try:
-        column_configs, cross_field_rules, duplicate_row_config = _detect_config_from_partial_payload(
-            payload
-        )
-        findings = detect_noise(
-            original,
-            column_configs,
-            duplicate_row_config=duplicate_row_config,
-            cross_field_rules=cross_field_rules,
-        )
-    except (FormulaError, ValueError, KeyError, TypeError, re.error) as exc:
-        return jsonify({"error": f"Cấu hình không hợp lệ: {exc}"}), 400
-
-    WORKING_FILES.pop(file_id, None)
-    HANDLING_HISTORY.pop(file_id, None)
-    return jsonify({**_build_detect_response(original, findings), "history": _history_payload(file_id)})
-
-
-@app.route("/api/working-data/<file_id>", methods=["GET"])
-def working_data_api(file_id: str):
-    """Bước 5 (nút "Xem dữ liệu sau xử lý"): trả về TOÀN BỘ dữ liệu ở trạng
-    thái hiện tại (đã áp dụng các lần xử lý từng phần trước đó, nếu có) --
-    không chỉ các dòng còn lỗi như /api/detect-noise, để người dùng xem lại
-    được cả các dòng đã sạch."""
-    owner_error = _require_file_owner(file_id)
-    if owner_error:
-        return owner_error
-    df = WORKING_FILES.get(file_id, UPLOADED_FILES.get(file_id))
-    if df is None:
-        return jsonify({"error": "file_id không tồn tại, hãy upload lại file"}), 404
-    out = df.copy()
-    out.insert(0, "row_number", out.index + 1)
-    return jsonify({"rows": out.to_dict(orient="records"), "total_rows": len(df)})
-
-
 @app.route("/api/export-working", methods=["POST"])
 def export_working_api():
-    """Bước 5 (nút xuất file cuối cùng): đóng gói bản "đang làm việc" hiện tại
-    (hoặc bản gốc nếu người dùng chưa xử lý gì) thành 1 download_id, dùng
-    chung cơ chế tải file với /api/download/<id> đã có."""
+    """Nút "Xuất file CSV" ở bước Xử lý của Nhãn sai: đóng gói bản "đang làm việc"
+    hiện tại (hoặc bản gốc nếu người dùng chưa xử lý gì) thành 1 download_id,
+    rồi tải qua /api/download/<id>."""
     payload = request.get_json()
     file_id = payload.get("file_id")
     owner_error = _require_file_owner(file_id)
@@ -1738,8 +1253,8 @@ def export_working_api():
 
 @app.route("/api/download/<download_id>", methods=["GET"])
 def download_cleaned_file(download_id: str):
-    """Bước 4 (tiếp): trả file CSV đã làm sạch cho trình duyệt tải về, dựa
-    trên download_id nhận được từ /api/apply-handling."""
+    """Trả file CSV đã xử lý cho trình duyệt tải về, dựa trên download_id
+    nhận được từ /api/export-working."""
     owner_error = _require_download_owner(download_id)
     if owner_error:
         return owner_error
@@ -1897,13 +1412,13 @@ def convert_json_to_csv_api():
 
 
 # =============================================================================
-# "Free Tools" (noise-tools) -- 4 công cụ xử lý nhiễu KHÔNG cần cấu hình tay,
-# đối lập với 7 loại Attribute Noise + Class Noise ở Workspace (5 bước chính,
-# luôn cần chọn cột/tham số trước khi detect). Vận hành GIỐNG Convert File
+# Nhóm "Tự động" (Free Tools, noise-tools) -- các công cụ xử lý nhiễu KHÔNG cần
+# cấu hình tay, đối lập với nhóm "Cần cấu hình" + Nhãn sai (luôn cần chọn
+# cột/tham số trước khi phát hiện). Vận hành GIỐNG Convert File
 # (@login_required, KHÔNG cần file_id/UPLOADED_FILES, xong trong ĐÚNG 1
 # request) nhưng KHÁC ở chỗ cần hiểu DỮ LIỆU DẠNG BẢNG (trùng dòng, ô nào
-# trống...) nên đọc bằng pandas qua load_data()/pd.read_csv() (giống
-# Workspace) thay vì module csv/json chuẩn như converters/transform.py.
+# trống...) nên đọc bằng pandas qua load_data()/pd.read_csv() thay vì module
+# csv/json chuẩn như converters/transform.py.
 # =============================================================================
 
 

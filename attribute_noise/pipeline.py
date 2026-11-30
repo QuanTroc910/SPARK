@@ -238,20 +238,3 @@ def findings_to_dataframe(findings: list[NoiseFinding]) -> pd.DataFrame:
     if not findings:
         return pd.DataFrame(columns=["row_index", "column", "noise_type", "value"])
     return pd.DataFrame([f.__dict__ for f in findings])
-
-
-def get_flagged_rows(df: pd.DataFrame, findings: list[NoiseFinding]) -> pd.DataFrame:
-    """Gom lại NGUYÊN CẢ DÒNG cho bất kỳ dòng nào có ít nhất 1 ô (hoặc bị đánh
-    dấu duplicate) bị phát hiện noise -- đúng yêu cầu "1 ô lỗi thì lấy cả dòng".
-
-    Thêm cột noise_reasons liệt kê tất cả lý do (cột:loại_noise) của dòng đó,
-    để người dùng biết vì sao dòng này bị gắn cờ.
-    """
-    reasons_per_row: dict[int, list[str]] = {}
-    for f in findings:
-        reasons_per_row.setdefault(f.row_index, []).append(f"{f.column}:{f.noise_type}")
-
-    flagged_indices = sorted(reasons_per_row.keys())
-    result = df.loc[flagged_indices].copy()
-    result["noise_reasons"] = [", ".join(reasons_per_row[i]) for i in result.index]
-    return result

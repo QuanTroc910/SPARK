@@ -49,7 +49,7 @@ KHÔNG còn là luồng người dùng thấy. Việc nợ chưa làm xem mục 
     `_clean_text()` = cách đọc 1 cột chữ dùng chung cho tính biểu thức, chip giá trị và chữ trần.
     Chỉ import `config.py` để `cross_field_rules.py` import được mà không vòng tròn.
   - `pipeline.py` — `load_data()`, `detect_noise()` (nhận thêm
-    `cross_field_rules` tuỳ chọn), `get_flagged_rows()`, `guess_column_dtype()`
+    `cross_field_rules` tuỳ chọn), ~~`get_flagged_rows()`~~ [ĐÃ XOÁ 30/11/2026, mục 62], `guess_column_dtype()`
     — **MỚI (mục 12)**: đoán `ColumnDType` hợp lý nhất cho 1 cột dựa trên GIÁ
     TRỊ THẬT (không phải tên cột) -- kiểm tra thứ tự email → phone → date (thử
     4 định dạng phổ biến) → integer → float → category (≤50 giá trị khác nhau
@@ -339,10 +339,10 @@ KHÔNG còn là luồng người dùng thấy. Việc nợ chưa làm xem mục 
     `guessed_dtypes` (dict tên cột → dtype đoán được qua `guess_column_dtype()`)
     để FE tự chọn sẵn dropdown kiểu dữ liệu ở Bước 3, thay vì mặc định "text"
     cho mọi cột như trước.
-  - `POST /api/detect-noise` (payload có thêm field `cross_field_rules`,
+  - **[ĐÃ XOÁ 30/11/2026, mục 62]** `POST /api/detect-noise` (payload có thêm field `cross_field_rules`,
     `check_duplicate_row`, `duplicate_subset_columns`; xem mẫu JSON trong
     `_cross_field_rule_from_json()`).
-  - `POST /api/apply-handling-partial` — **MỚI, cách xử lý CHÍNH ở Bước 5**:
+  - **[ĐÃ XOÁ 30/11/2026, mục 62]** `POST /api/apply-handling-partial` — **MỚI, cách xử lý CHÍNH ở Bước 5**:
     xử lý TỪNG PHẦN cho ĐÚNG 1 cặp (`column`, `noise_type`) mỗi lần gọi (xem
     mục 8 dưới đây). Payload có field `rows`: danh sách
     `{row_number, action, fixed_value?}` (1-based) — MỖI DÒNG tự chọn 1
@@ -352,7 +352,7 @@ KHÔNG còn là luồng người dùng thấy. Việc nợ chưa làm xem mục 
     "đang làm việc", tách khỏi `UPLOADED_FILES` gốc — tạo lười qua
     `_get_working_df()`), rồi detect lại trên bản mới, trả về NGUYÊN DẠNG
     response giống `/api/detect-noise` (FE tái dùng thẳng `renderStep4()`).
-  - **Bước 5 AN TOÀN (mục 13)** — 3 thay đổi quanh `/api/apply-handling-partial`:
+  - **[ĐÃ XOÁ 30/11/2026, mục 62 — cơ chế chạy thử / lịch sử / hoàn tác nay chỉ còn ở `/api/class-noise/apply|undo|reset`]** **Bước 5 AN TOÀN (mục 13)** — 3 thay đổi quanh `/api/apply-handling-partial`:
     (1) nhận thêm `dry_run: true` = CHẠY THỬ (tính trên bản sao, KHÔNG ghi gì, trả
     `{dry_run, rows_before, rows_after, rows_removed, cells_changed}`); (2) chạy thật thì
     response có thêm `history` (nhật ký + `can_undo`) và `applied` (tác động THẬT:
@@ -361,12 +361,12 @@ KHÔNG còn là luồng người dùng thấy. Việc nợ chưa làm xem mục 
     (về bản upload gốc) -- cả hai trả response dạng `/api/detect-noise` + `history`.
     `/api/detect-noise` giờ detect trên BẢN ĐANG LÀM VIỆC nếu đã xử lý (`_peek_working_df()`),
     trước đây luôn detect trên bản gốc nên Detect lại sau khi xử lý hiện lại các lỗi đã sửa.
-  - `GET /api/working-data/<file_id>` — **MỚI**: trả TOÀN BỘ dữ liệu ở trạng
+  - **[ĐÃ XOÁ 30/11/2026, mục 62]** `GET /api/working-data/<file_id>` — **MỚI**: trả TOÀN BỘ dữ liệu ở trạng
     thái HIỆN TẠI (không chỉ các dòng còn lỗi) — dùng cho nút "Xem sau xử lý".
-  - `POST /api/export-working` — **MỚI**: đóng gói `WORKING_FILES[file_id]`
+  - `POST /api/export-working` — **[GIỮ — nay chỉ nút «Xuất file CSV» của Nhãn sai gọi]** **MỚI**: đóng gói `WORKING_FILES[file_id]`
     hiện tại (hoặc bản gốc nếu chưa xử lý gì) thành `download_id`, dùng chung
     `/api/download/<id>` để tải — đây là nút "Xuất file CSV" cuối Bước 5.
-  - `POST /api/apply-handling` — bản CŨ (xử lý HẾT 1 lượt theo danh sách
+  - **[ĐÃ XOÁ 30/11/2026, mục 62]** `POST /api/apply-handling` — bản CŨ (xử lý HẾT 1 lượt theo danh sách
     `handling_choices`), KHÔNG còn được FE gọi nữa (đã thay bằng
     `/api/apply-handling-partial` theo từng nhóm), nhưng vẫn giữ lại trong
     code vì không sai gì, không có gì phải xoá.
@@ -440,7 +440,7 @@ KHÔNG còn là luồng người dùng thấy. Việc nợ chưa làm xem mục 
     gắn ở ĐẦU của TẤT CẢ route cũ có dùng `file_id`/`download_id` (detect-
     noise, apply-handling-partial, undo/reset-working, working-data,
     export-working, download, class-noise/detect, class-noise/reduce-
-    features — 9 route), trả CÙNG 1 lỗi "not found" chung chung dù file
+    features — 9 route; [30/11/2026: detect-noise, apply-handling-partial, undo/reset-working, working-data đã xoá ở mục 62]), trả CÙNG 1 lỗi "not found" chung chung dù file
     thật sự không tồn tại HAY tồn tại nhưng thuộc người khác (không tiết lộ
     sự tồn tại của file người khác, khớp pattern bảo mật phổ biến).
   - **Convert File (mục 15):** 3 route `POST /api/convert/delimiter`,
@@ -898,7 +898,7 @@ KHÔNG còn là luồng người dùng thấy. Việc nợ chưa làm xem mục 
 5. `row_number` trả cho FE là 1-based (`index + 1`) để khớp cách đếm dòng của
    Excel/CSV viewer thông thường — pandas dùng 0-based nội bộ, đã từng gây
    nhầm lẫn "lệch 1 dòng" cho user, đã fix ở commit `d49728e`.
-6. Quy tắc quan trọng cho phần HANDLE (**ĐÃ CODE XONG** — `attribute_handling.py`
+6. Quy tắc quan trọng cho phần HANDLE [30/11/2026, mục 62: route `/api/apply-handling` + Bước 4/5 giao diện cũ đã xoá; `attribute_handling.py` vẫn dùng cho các tool «Cần cấu hình»] (**ĐÃ CODE XONG** — `attribute_handling.py`
    + `POST /api/apply-handling` + `GET /api/download/<id>` + Bước 4 trên FE):
    hành động xử lý khả dụng (remove/replace/auto-clean) phải được quyết định
    dựa trên **cặp (ColumnDType, NoiseType)** — tổng quát, áp dụng cho MỌI cột,
@@ -951,7 +951,7 @@ KHÔNG còn là luồng người dùng thấy. Việc nợ chưa làm xem mục 
      của các cột liên quan TRƯỚC, rồi mới chạy rule liên cột — kết quả sẽ đáng
      tin hơn (ít N/A, ít nhiễu giả do dữ liệu bẩn).
 
-8. **Xử lý từng phần ở Bước 5 (đã đổi từ "1 lần bấm áp dụng hết" sang xử lý
+8. **[30/11/2026, mục 62: route + giao diện của mục này đã xoá, chỉ còn là LỊCH SỬ]** **Xử lý từng phần ở Bước 5 (đã đổi từ "1 lần bấm áp dụng hết" sang xử lý
    theo TỪNG NHÓM, TỪNG DÒNG được tick) + quy tắc khi 1 dòng dính nhiều lỗi:**
    - Lý do đổi: nếu bắt người dùng cấu hình xong HẾT mọi nhóm rồi mới bấm 1
      nút áp dụng chung, họ không kiểm soát được xử lý dòng nào bằng cách nào
@@ -1259,7 +1259,7 @@ KHÔNG còn là luồng người dùng thấy. Việc nợ chưa làm xem mục 
       vẫn dùng ĐÚNG dtype người dùng đang chọn trên dropdown lúc đó (có thể
       đã tự sửa lại), không phải giá trị đoán ban đầu.
 
-13. **Bước 5 AN TOÀN (không xoá nhầm, xem trước, hoàn tác) — ĐÃ CODE XONG, ĐÃ KIỂM CHỨNG:**
+13. **Bước 5 AN TOÀN (không xoá nhầm, xem trước, hoàn tác) — ĐÃ CODE XONG, ĐÃ KIỂM CHỨNG [30/11/2026, mục 62: phần route + giao diện Attribute của mục này đã xoá, chỉ còn là LỊCH SỬ; cơ chế tương đương vẫn sống ở Nhãn sai]:**
     - **Nguồn gốc**: đánh giá UX phát hiện 1 cú bấm "Áp dụng" ở Bước 5 xoá cả nhóm (đã chạy thật:
       313 → 309 dòng) vì 3 thứ cộng lại: dropdown mặc định `remove_row` (đứng đầu `ACTION_TABLE`),
       mọi checkbox tick sẵn, và `handleGroupApply` tự mở bảng rồi gửi luôn. Không có hoàn tác.
@@ -2217,6 +2217,16 @@ KHÔNG còn là luồng người dùng thấy. Việc nợ chưa làm xem mục 
     - **Xoá:** giao diện cũ `frontend/index.html`, `frontend/script.js`, `frontend/landing.html`, `frontend/landing.js` (trang chủ "/" đã trả `workspace.html` từ trước, không trang nào còn trỏ tới 4 tệp này; 6 API cũ chỉ index.html gọi vẫn còn trong `app.py`, không ảnh hưởng). GIỮ `frontend/style.css` (workspace.html vẫn nạp). Xoá `data/kaggle_creditcard_fraud.csv` (103 MB; khoá luận đã bỏ Credit Card). `data/` giờ chỉ còn `benchmarks/`.
     - **Thêm `README.md`** ở gốc: mô tả, cài đặt/chạy, biến môi trường (SPARK_SECRET_KEY, SPARK_FILE_TTL_MINUTES, SPARK_DEBUG), cấu trúc thư mục, dữ liệu đánh giá, lệnh chạy lại thực nghiệm và kiểm thử (khớp Phụ lục A–D của khoá luận).
     - **Kiểm chứng:** 3 bộ test đạt; Flask test client: `/`, `/style.css`, `/workspace.css`, `/workspace.js`, `/workspace-flow.js` trả 200; `experiments/attribute_hospital.py` vẫn ra hợp ba công cụ 404/509.
+
+62. **30/11/2026 — Dọn code cũ của giao diện Attribute 5 bước (Quân yêu cầu) — ĐÃ XONG, ĐÃ TEST (chưa commit/push lúc ghi; tag sao lưu CỤC BỘ `truoc-don-code-cu` ở commit `9bb875e`, KHÔNG push tag):**
+    - **Phạm vi:** 2 phần riêng (2 commit **A** rồi **B**, để lỡ hỏng thì hoàn lại từng phần): **A** = backend (`app.py`, `attribute_noise/`), **B** = giao diện (`frontend/workspace-flow.js`, `workspace.html`, `workspace.css`). KHÔNG đụng `style.css`, `README.md` (không nhắc thứ đã xoá), `experiments/`, `tests/`, `data/benchmarks/`; `data/class_noise_scores_v2/` để nguyên, không commit. Cách hoàn lại: `git revert <commit B>` / `<commit A>`, hoặc `git checkout truoc-don-code-cu -- <tệp>`.
+    - **A — xoá 6 route + 13 hàm/route trong backend (`app.py` 2670 → 2185 dòng, −485; `attribute_noise/pipeline.py` 257 → 240, −17):**
+      route đã xoá: `POST /api/detect-noise`, `/api/apply-handling`, `/api/apply-handling-partial`, `/api/undo-handling`, `/api/reset-working`, `GET /api/working-data/<file_id>`;
+      hàm phụ chỉ phục vụ chúng (đã grep toàn repo + dùng phân tích cú pháp AST của Python trước khi xoá): `_detect_config_from_partial_payload`, `_build_detect_response`, `_handling_choice_from_json`, `_duplicate_handling_from_json`, `_apply_handling_partial`, `_undo_handling`, `_reset_working`;
+      import không còn dùng: `DuplicateHandlingChoice`, `DuplicateRowConfig`, `NoiseFinding`, `get_flagged_rows`; `get_flagged_rows()` trong `pipeline.py` xoá luôn (không còn ai gọi trong toàn repo, kể cả `experiments/` và `tests/`). Sửa các chú thích còn nhắc route/giao diện cũ (`app.py`, `cross_field_rules.py::describe_rule`).
+      **GIỮ** (và lý do): `/api/upload`, `/api/export-working`, `/api/download/<id>`, mọi `/api/class-noise/*`, `/api/noise-tools/*`, `/api/convert/*`, `/api/auth/*`, `/`; `WORKING_FILES`, `HANDLING_HISTORY`, `CLEANED_FILES`, `HANDLING_LOCK`, `_record_history`, `_history_payload`, `_get_working_df`, `_peek_working_df`, `_summarize_change`, `_as_bool` và cơ chế tự xoá sau 60 phút — Nhãn sai (`/api/class-noise/apply|undo|reset`, nút «Xuất file CSV») vẫn dùng; `detect_noise`, `apply_handling`, `HandlingChoice`, `HandlingAction`, `_config_from_json`, `_cross_field_rule_from_json` — các tool «Cần cấu hình» dùng.
+      Hệ quả: POST tới 5 route đã xoá nay trả HTTP 405 và GET `/api/working-data/...` trả 404 (Flask rơi vào route tĩnh `/<path:filename>`); mọi đường dẫn `/api/...` mà `workspace.js` + `workspace-flow.js` gọi đều có route (đã đối chiếu từng cái).
+    - **B — giao diện:** xem commit B (chưa có ở commit này).
 
 ## Kế hoạch tiếp theo (chưa code) — THỨ TỰ đã thống nhất
 

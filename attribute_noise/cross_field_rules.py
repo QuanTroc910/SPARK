@@ -425,9 +425,9 @@ def analyze_functional_dependency(df: pd.DataFrame, cfg: CrossFieldRuleConfig) -
 def describe_rule(cfg: CrossFieldRuleConfig, df: Optional[pd.DataFrame] = None) -> str:
     """Chuỗi ngắn mô tả các cột liên quan tới rule -- dùng làm 'column' trong
     NoiseFinding để người dùng biết rule nào đã vi phạm. Dùng " & " (không
-    dùng ",") để nối tên cột, vì "," đã được dùng làm dấu phân cách GIỮA CÁC
-    LÝ DO khác nhau của 1 dòng trong get_flagged_rows() -- nếu dùng "," ở đây
-    sẽ làm frontend tách nhầm 1 rule thành 2 lý do riêng.
+    dùng ",") để nối tên cột, vì "," hay được dùng làm dấu phân cách GIỮA CÁC
+    mục khác nhau (nhiều cột / nhiều lý do) -- nếu dùng "," ở đây thì nhãn của
+    1 rule dễ bị đọc nhầm thành nhiều mục riêng.
 
     df (tuỳ chọn): bảng dữ liệu, chỉ rule EXPRESSION cần -- tên cột người dùng gõ có thể khác hoa/thường hoặc Unicode với cột thật, phải đổi sang
     ĐÚNG tên cột thật thì giao diện mới tô được ô. Không truyền df thì dùng tên như người dùng gõ."""
