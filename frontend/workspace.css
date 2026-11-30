@@ -1068,24 +1068,13 @@ a.hm-tool:hover { background: #ebebe7; }
 }
 .direction-card.is-selected .dir-meta { color: rgba(255, 255, 255, 0.6); }
 
-/* ----- Bước 3: hàng cột + chip + rule ----- */
-#section-class-noise .col-list { gap: 0; border: 1px solid #111; }
-#section-class-noise .col-row { border: 0; border-top: 1px solid #111; border-radius: 0; background: transparent; padding: 16px 18px; }
-#section-class-noise .col-row:first-child { border-top: 0; }
-#section-class-noise .col-name { font-family: "IBM Plex Mono", monospace; font-size: 13px; font-weight: 600; }
-#section-class-noise .chip, #section-class-noise .filter-chip {
+/* ----- Bước chọn nhãn & đặc trưng: chip + danh sách cột đặc trưng ----- */
+#section-class-noise .chip {
   border-radius: 999px; border-color: #111; background: transparent; color: #111;
   font-family: "IBM Plex Mono", monospace; font-size: 10.5px; font-weight: 600; letter-spacing: 0.05em;
   text-transform: uppercase; padding: 6px 12px;
 }
-#section-class-noise .chip:hover, #section-class-noise .filter-chip:hover { background: #ebebe7; }
-#section-class-noise .param-panel.is-open { border-left: 2px solid var(--signal); padding-left: 12px; margin-top: 10px; }
-#section-class-noise .rule-row { border: 1px solid #111; border-radius: 0; background: transparent; padding: 14px 16px; }
-#section-class-noise .rule-word {
-  color: var(--signal); font-family: "IBM Plex Mono", monospace; font-size: 10.5px; font-weight: 600;
-  letter-spacing: 0.06em; text-transform: uppercase;
-}
-#section-class-noise .rule-hint { font-family: "IBM Plex Mono", monospace; font-size: 10.5px; color: var(--ink-faint); }
+#section-class-noise .chip:hover { background: #ebebe7; }
 #section-class-noise .feature-check-list { border: 1px solid #111; border-radius: 0; background: transparent; }
 #section-class-noise .switch-row, #section-class-noise .feature-check-list label { font-size: 13.5px; }
 
@@ -1103,12 +1092,9 @@ a.hm-tool:hover { background: #ebebe7; }
 }
 #section-class-noise .stat-sub { font-family: "IBM Plex Mono", monospace; font-size: 10px; letter-spacing: 0.03em; color: var(--ink-faint); }
 #section-class-noise .stat-amber .stat-value { color: var(--amber-text); }
-#section-class-noise .stat-crimson .stat-value { color: var(--crimson-text); }
 #section-class-noise .stat-teal .stat-value { color: var(--signal); }
 #section-class-noise .chart-card { border: 1px solid #111; border-radius: 0; background: transparent; padding: 18px 20px 20px; margin-bottom: 24px; }
 #section-class-noise .chart-card .sub-title { font-size: 14px; }
-#section-class-noise .chart-bar-track, #section-class-noise .chart-bar-fill { border-radius: 0; }
-#section-class-noise .chart-label { font-family: "IBM Plex Mono", monospace; font-size: 10.5px; letter-spacing: 0.04em; text-transform: uppercase; }
 #section-class-noise .toolbar { margin-bottom: 14px; }
 #section-class-noise .table-wrap { border: 1px solid #111; border-radius: 0; background: var(--surface-2); }
 #section-class-noise .results-table { font-family: "IBM Plex Mono", monospace; font-size: 12.5px; }
@@ -1122,13 +1108,7 @@ a.hm-tool:hover { background: #ebebe7; }
   font-family: "IBM Plex Mono", monospace; font-size: 10.5px; letter-spacing: 0.06em; text-transform: uppercase;
 }
 
-/* ----- Bước 5: nhóm xử lý nối liền, thanh lịch sử có thẻ đen ----- */
-#section-class-noise .handling-list { gap: 0; border: 1px solid #111; margin-bottom: 20px; }
-#section-class-noise .handling-row { border: 0; border-top: 1px solid #111; border-radius: 0; background: transparent; padding: 14px 18px; }
-#section-class-noise .handling-row:first-child { border-top: 0; }
-#section-class-noise .handling-row-summary { font-weight: 600; }
-#section-class-noise .handling-bulk-label { font-family: "IBM Plex Mono", monospace; font-size: 10.5px; letter-spacing: 0.04em; text-transform: uppercase; }
-#section-class-noise .handling-action-col { background: var(--surface-2); }
+/* ----- Bước Xử lý: thanh lịch sử có thẻ đen, hộp xác nhận ----- */
 #section-class-noise .history-bar { border: 1px solid #111; border-radius: 0; background: transparent; padding: 14px 18px; margin-bottom: 20px; }
 #section-class-noise .history-bar-title {
   font-family: "IBM Plex Mono", monospace; font-size: 10.5px; font-weight: 600; letter-spacing: 0.08em;
