@@ -2240,6 +2240,12 @@ KHÔNG còn là luồng người dùng thấy. Việc nợ chưa làm xem mục 
       kiểm tra bổ sung sau B (23 kiểm tra, 0 hỏng): không còn id nào của 4 khối đã xoá, 4 ô trên thanh bước, `window.DenoiseFlow` chỉ còn `currentStep` + `loadCsvText`, luồng «Tự động → nút Nhãn sai ở Xong · xử lý tiếp bằng» (chuyển dữ liệu, tải lên, phát hiện, xử lý, đóng hộp xác nhận khi rời bước, tải file mới khoá lại các bước sau).
       Lỗi gặp khi viết kịch bản kiểm thử (không phải lỗi của app): chuỗi nối tiếp giữa các tool làm tool sau dùng nhầm đầu ra của tool trước thay vì file vừa chọn → phải bấm «Tải file khác» trước (đúng cách người dùng thật làm).
 
+63. **30/11/2026 — Thêm sơ đồ mã nguồn vào `docs/` (Quân yêu cầu) — ĐÃ XONG, ĐÃ PUSH:**
+    - `docs/so_do_ma_nguon.html` (trang HTML tự chứa, giống bản artifact "Sơ đồ mã nguồn Denoise" trên claude.ai) + `docs/so_do_ma_nguon.pdf` (10 trang A4, in từ chính trang đó bằng Chromium/Playwright).
+    - Nội dung: Hình 1 bốn lớp (giao diện → `app.py` → 4 module lõi → nơi lưu), Hình 2 luồng một tool Attribute, Hình 3 luồng tìm nhãn sai (chuẩn bị → CL + Mutual k-NN → bộ kết hợp), Hình 4 bảng từng tệp (số dòng, làm gì, mục khoá luận), Hình 5 tra ngược mục khoá luận → tệp.
+    - Số dòng/số route lấy theo commit `bc17440` (sau mục 62): `app.py` 2.185 dòng, 25 route; `workspace-flow.js` 1.422; `workspace.html` 1.652; `workspace.css` 1.434. Bản mã nộp kèm khoá luận là `9bb875e` (mục 3.4.2 của khoá luận vẫn nhắc route cũ).
+    - Chỉ thêm tài liệu, KHÔNG sửa code; web không đọc thư mục `docs/`. Sửa code sau này thì cập nhật lại số dòng trong sơ đồ.
+
 ## Kế hoạch tiếp theo (chưa code) — THỨ TỰ đã thống nhất
 
 - [x] Tạo bộ dữ liệu lớn hơn để luyện lại 7 detector hiện có
