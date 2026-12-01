@@ -485,25 +485,25 @@ input[type="checkbox"] { accent-color: #111; width: 16px; height: 16px; }
 .ft-result-zone .cyd-table { flex: 1 1 auto; min-height: 0; }
 
 /* ===== Panel "Xử lý tiếp" ===== */
-.continue-panel { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
-.continue-title { font-family: "IBM Plex Mono", monospace; font-size: 10.5px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #111; margin-bottom: 10px; }
-.continue-pills { display: flex; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
+.continue-panel { margin-top: 22px; padding-top: 22px; border-top: 1px solid var(--line); }
+.continue-title { font-family: "IBM Plex Mono", monospace; font-size: 15px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #111; margin-bottom: 14px; }
+.continue-pills { display: flex; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
 .continue-pill {
   appearance: none; border: 1px solid #111; border-radius: 999px; background: transparent; color: #111;
-  font-family: "IBM Plex Mono", monospace; font-size: 10px; font-weight: 600; letter-spacing: 0.06em;
-  text-transform: uppercase; padding: 6px 12px; cursor: pointer;
+  font-family: "IBM Plex Mono", monospace; font-size: 14px; font-weight: 600; letter-spacing: 0.06em;
+  text-transform: uppercase; padding: 12px 24px; cursor: pointer;
 }
 .continue-pill:hover { background: #ebebe7; }
 .continue-pill.is-active { background: #111; color: #fff; }
 .continue-list { display: flex; flex-direction: column; }
 .continue-item {
-  display: flex; align-items: center; gap: 10px; padding: 8px 6px; border-top: 1px solid var(--line);
-  text-decoration: none; color: inherit; font-size: 13.5px;
+  display: flex; align-items: center; gap: 12px; padding: 12px 8px; border-top: 1px solid var(--line);
+  text-decoration: none; color: inherit; font-size: 16px;
 }
 a.continue-item:hover { background: #ebebe7; }
 .continue-item--static { opacity: 0.55; cursor: default; }
 .continue-item-icon { flex: 0 0 auto; width: 26px; text-align: center; }
-.continue-item small { display: block; color: var(--ink-faint); font-family: "IBM Plex Mono", monospace; font-size: 10px; text-transform: uppercase; letter-spacing: 0.04em; }
+.continue-item small { display: block; color: var(--ink-faint); font-family: "IBM Plex Mono", monospace; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
 
 /* ===== Đường kẻ ngang chạy HẾT chiều ngang màn hình (full-bleed) + tiêu đề
    khối "CÁCH HOẠT ĐỘNG" ===== */
