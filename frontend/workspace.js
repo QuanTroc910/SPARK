@@ -146,8 +146,7 @@ function csvPreviewFull(text) {
    Bảng đầu vào / kết quả / danh sách "Xem ..." / dòng lỗi giữ ĐỦ mọi dòng trong bộ nhớ trình duyệt nhưng chỉ VẼ 1 trang mỗi lần
    (vẽ cả trăm nghìn dòng một lúc làm trình duyệt đứng). Thanh chia trang (.ws-pager) tự dựng ngay SAU khung cuộn (.table-wrap) của
    bảng; CSS ẩn nó khi khung cuộn bị ẩn. Nhóm Chuyển đổi không dùng (vẫn xem trước 100 dòng đầu). */
-const TABLE_PAGE_SIZES = [100, 500, 1000];
-let tablePageSize = TABLE_PAGE_SIZES[0]; // cỡ trang chọn gần nhất: bảng dựng mới lấy làm mặc định
+const TABLE_PAGE_SIZE = 1000; // cố định 1.000 dòng mỗi trang (không cho chọn)
 const tablePagers = new WeakMap(); // <table> -> { total, draw, page, size, source, el }
 const fmtCount = (n) => Number(n).toLocaleString("vi-VN");
 
@@ -157,17 +156,14 @@ const fmtCount = (n) => Number(n).toLocaleString("vi-VN");
 function mountPagedTable(table, total, draw, source) {
   let st = tablePagers.get(table);
   if (!st) {
-    st = { page: 1, size: tablePageSize, source: null, el: createTablePager(table) };
+    st = { page: 1, size: TABLE_PAGE_SIZE, source: null, el: createTablePager(table) };
     tablePagers.set(table, st);
   }
   const same = source != null && st.source === source && st.total === total;
   st.source = source == null ? null : source;
   st.total = total;
   st.draw = draw;
-  if (!same) {
-    st.page = 1;
-    st.size = tablePageSize;
-  }
+  if (!same) st.page = 1;
   drawTablePage(table);
 }
 function createTablePager(table) {
@@ -180,11 +176,10 @@ function createTablePager(table) {
   el.innerHTML =
     '<span class="ws-pager-range"></span>' +
     '<span class="ws-pager-nav">' +
-      btn("first", "«", "Trang đầu") + btn("prev", "‹ Trước", "Trang trước") +
-      '<span class="ws-pager-where">Trang <input type="number" class="ws-pager-page" min="1" step="1" aria-label="Số trang"> / <b class="ws-pager-pages"></b></span>' +
-      btn("next", "Sau ›", "Trang sau") + btn("last", "»", "Trang cuối") +
-    "</span>" +
-    `<label class="ws-pager-size">Dòng mỗi trang <select aria-label="Số dòng mỗi trang">${TABLE_PAGE_SIZES.map((s) => `<option value="${s}">${s}</option>`).join("")}</select></label>`;
+      btn("prev", "‹ Trước", "Trang trước") +
+      '<span class="ws-pager-where">Trang <b class="ws-pager-cur"></b> / <b class="ws-pager-pages"></b></span>' +
+      btn("next", "Sau ›", "Trang sau") +
+    "</span>";
   wrap.insertAdjacentElement("afterend", el);
   const go = (page) => {
     const st = tablePagers.get(table);
@@ -196,20 +191,7 @@ function createTablePager(table) {
     const b = e.target.closest("button[data-act]");
     const st = tablePagers.get(table);
     if (!b || b.disabled || !st) return;
-    const pages = Math.max(1, Math.ceil(st.total / st.size));
-    const act = b.dataset.act;
-    go(act === "first" ? 1 : act === "prev" ? st.page - 1 : act === "next" ? st.page + 1 : pages);
-  });
-  el.querySelector(".ws-pager-page").addEventListener("change", (e) => {
-    const v = parseInt(e.target.value, 10);
-    go(Number.isFinite(v) ? v : tablePagers.get(table).page);
-  });
-  el.querySelector("select").addEventListener("change", (e) => {
-    const st = tablePagers.get(table);
-    // Đổi cỡ trang: giữ nguyên DÒNG ĐẦU đang xem (trang mới là trang chứa dòng đó).
-    const firstRow = (st.page - 1) * st.size;
-    st.size = tablePageSize = parseInt(e.target.value, 10);
-    go(Math.floor(firstRow / st.size) + 1);
+    go(b.dataset.act === "prev" ? st.page - 1 : st.page + 1);
   });
   return el;
 }
@@ -221,15 +203,12 @@ function drawTablePage(table) {
   const end = Math.min(st.total, start + st.size);
   st.draw(start, end);
   const el = st.el;
-  el.hidden = st.total <= TABLE_PAGE_SIZES[0]; // chỉ ~100 dòng trở xuống thì không cần chia trang
+  el.hidden = st.total <= TABLE_PAGE_SIZE; // chỉ 1.000 dòng trở xuống thì không cần chia trang
   el.querySelector(".ws-pager-range").textContent = st.total ? `Dòng ${fmtCount(start + 1)}–${fmtCount(end)} / ${fmtCount(st.total)}` : "";
-  const input = el.querySelector(".ws-pager-page");
-  input.value = st.page;
-  input.max = pages;
+  el.querySelector(".ws-pager-cur").textContent = fmtCount(st.page);
   el.querySelector(".ws-pager-pages").textContent = fmtCount(pages);
-  el.querySelector("select").value = String(st.size);
-  el.querySelector('[data-act="first"]').disabled = el.querySelector('[data-act="prev"]').disabled = st.page <= 1;
-  el.querySelector('[data-act="next"]').disabled = el.querySelector('[data-act="last"]').disabled = st.page >= pages;
+  el.querySelector('[data-act="prev"]').disabled = st.page <= 1;
+  el.querySelector('[data-act="next"]').disabled = st.page >= pages;
 }
 // renderPreviewTable() có chia trang. `rows` giữ NGUYÊN mảng (không copy) nên cũng là `source` để nhận ra "cùng dữ liệu".
 function renderPagedTable(table, rows, opts) {
