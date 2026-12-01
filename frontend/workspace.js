@@ -50,9 +50,10 @@ function setError(el, message) {
 // có kẻ dọc ngăn -- xem .cyd-table trong workspace.css), các cột sau là dữ
 // liệu thật. Dùng chung cho bảng xem trước, bảng kết quả Free Tools và
 // bảng kết quả Convert.
-// Số dòng DỮ LIỆU tối đa hiện ở các bảng xem trước (cả khung Đầu vào lẫn Kết quả). Phải KHỚP
-// PREVIEW_DATA_ROWS trong app.py (khung Kết quả do backend cắt theo số đó, khung Đầu vào do trình
-// duyệt cắt theo số này). Chỉ giới hạn HIỂN THỊ -- xử lý và file tải về luôn đủ toàn bộ dòng.
+// Số dòng DỮ LIỆU tối đa hiện ở các bảng xem trước của nhóm CHUYỂN ĐỔI (cả khung Đầu vào lẫn Kết quả). Phải KHỚP
+// PREVIEW_DATA_ROWS trong app.py (khung Kết quả do backend cắt theo số đó, khung Đầu vào do trình duyệt cắt theo số này).
+// Hai nhóm Tự động + Cần cấu hình KHÔNG còn bị cắt: xem mọi dòng, chia trang (mountPagedTable bên dưới).
+// Chỉ giới hạn HIỂN THỊ -- xử lý và file tải về luôn đủ toàn bộ dòng.
 const PREVIEW_ROWS = 100;
 // `opts` (tuỳ chọn): rowNumbers = số hiện ở cột "Dòng" thay cho 1,2,3... (vd số dòng GỐC trong file);
 // rowClasses = class CSS cho từng dòng (vd tô dòng bị xoá); cellClasses = class CSS cho từng ô
@@ -79,6 +80,173 @@ function renderPreviewTable(table, rows, opts) {
 // "240 ROWS × 4 COLS").
 function tableDims(rowCount, colCount) {
   return `${rowCount} dòng × ${colCount} cột`;
+}
+
+/* ----- Đọc CSV ĐẦY ĐỦ để xem (nhóm Tự động + Cần cấu hình) -----
+   Bộ tách theo chuẩn CSV (RFC 4180): ô để trong "..." được chứa dấu phẩy, xuống dòng và "" (= 1 dấu "); dòng trống bị bỏ như pandas.
+   Chỉ phục vụ HIỂN THỊ -- mọi phát hiện / xử lý vẫn do backend làm. Nhớ kết quả lần đọc gần nhất (cùng 1 chuỗi thì dùng lại, vì
+   kết quả của 1 lần chạy được vẽ 2 nơi: bảng kết quả và khung đầu vào của bước kế tiếp). Trả mảng dòng, dòng đầu là tên cột. */
+function parseCsvFull(text) {
+  const cached = parseCsvFull.cache;
+  if (cached && cached.text === text) return cached.rows;
+  const rows = [];
+  const n = text.length;
+  let row = [];
+  let rowHasQuoted = false;
+  let i = 0;
+  for (;;) {
+    let field;
+    if (text.charCodeAt(i) === 34) {
+      // Ô có dấu nháy: đọc tới dấu nháy đóng; "" bên trong là 1 dấu nháy thật.
+      rowHasQuoted = true;
+      let j = i + 1;
+      field = "";
+      for (;;) {
+        const q = text.indexOf('"', j);
+        if (q === -1) { field += text.slice(j); j = n; break; }
+        field += text.slice(j, q);
+        if (text.charCodeAt(q + 1) === 34) { field += '"'; j = q + 2; }
+        else { j = q + 1; break; }
+      }
+      i = j;
+    } else {
+      let j = i;
+      while (j < n) {
+        const c = text.charCodeAt(j);
+        if (c === 44 || c === 10 || c === 13) break;
+        j++;
+      }
+      field = text.slice(i, j);
+      i = j;
+    }
+    row.push(field);
+    const ch = text.charCodeAt(i); // NaN khi đã hết văn bản
+    if (ch === 44) { i++; continue; }
+    // Hết dòng: bỏ dòng trống (1 ô rỗng, không có dấu nháy) -- dòng chỉ có "" thì vẫn là dòng dữ liệu.
+    if (!(row.length === 1 && row[0] === "" && !rowHasQuoted)) rows.push(row);
+    row = [];
+    rowHasQuoted = false;
+    if (ch === 13 || ch === 10) {
+      i += ch === 13 && text.charCodeAt(i + 1) === 10 ? 2 : 1;
+      if (i >= n) break;
+      continue;
+    }
+    break;
+  }
+  parseCsvFull.cache = { text, rows };
+  return rows;
+}
+// { rows, totalDataRows } cùng dạng naiveParseCsvPreview() nhưng đủ mọi dòng.
+function csvPreviewFull(text) {
+  const rows = parseCsvFull(text);
+  return { rows, totalDataRows: Math.max(0, rows.length - 1) };
+}
+
+/* ----- Chia trang bảng dữ liệu (nhóm Tự động + Cần cấu hình) -----
+   Bảng đầu vào / kết quả / danh sách "Xem ..." / dòng lỗi giữ ĐỦ mọi dòng trong bộ nhớ trình duyệt nhưng chỉ VẼ 1 trang mỗi lần
+   (vẽ cả trăm nghìn dòng một lúc làm trình duyệt đứng). Thanh chia trang (.ws-pager) tự dựng ngay SAU khung cuộn (.table-wrap) của
+   bảng; CSS ẩn nó khi khung cuộn bị ẩn. Nhóm Chuyển đổi không dùng (vẫn xem trước 100 dòng đầu). */
+const TABLE_PAGE_SIZES = [100, 500, 1000];
+let tablePageSize = TABLE_PAGE_SIZES[0]; // cỡ trang chọn gần nhất: bảng dựng mới lấy làm mặc định
+const tablePagers = new WeakMap(); // <table> -> { total, draw, page, size, source, el }
+const fmtCount = (n) => Number(n).toLocaleString("vi-VN");
+
+// Gắn chia trang cho 1 bảng: `total` = tổng số dòng dữ liệu, `draw(start, end)` = vẽ các dòng [start, end) vào bảng.
+// `source` (tuỳ chọn) = dữ liệu gốc của bảng: vẽ lại ĐÚNG dữ liệu đó thì giữ nguyên trang đang xem (vd khung đầu vào bị dựng lại do
+// đổi tab), dữ liệu mới thì về trang 1.
+function mountPagedTable(table, total, draw, source) {
+  let st = tablePagers.get(table);
+  if (!st) {
+    st = { page: 1, size: tablePageSize, source: null, el: createTablePager(table) };
+    tablePagers.set(table, st);
+  }
+  const same = source != null && st.source === source && st.total === total;
+  st.source = source == null ? null : source;
+  st.total = total;
+  st.draw = draw;
+  if (!same) {
+    st.page = 1;
+    st.size = tablePageSize;
+  }
+  drawTablePage(table);
+}
+function createTablePager(table) {
+  const wrap = table.parentElement;
+  wrap.classList.add("is-paged"); // khung cuộn có chiều cao tối đa: thanh chia trang luôn nằm ngay dưới bảng, không phải kéo hết trang mới thấy
+  const el = document.createElement("div");
+  el.className = "ws-pager";
+  el.hidden = true;
+  const btn = (act, text, label) => `<button type="button" class="btn btn-ghost btn-small" data-act="${act}" aria-label="${label}" title="${label}">${text}</button>`;
+  el.innerHTML =
+    '<span class="ws-pager-range"></span>' +
+    '<span class="ws-pager-nav">' +
+      btn("first", "«", "Trang đầu") + btn("prev", "‹ Trước", "Trang trước") +
+      '<span class="ws-pager-where">Trang <input type="number" class="ws-pager-page" min="1" step="1" aria-label="Số trang"> / <b class="ws-pager-pages"></b></span>' +
+      btn("next", "Sau ›", "Trang sau") + btn("last", "»", "Trang cuối") +
+    "</span>" +
+    `<label class="ws-pager-size">Dòng mỗi trang <select aria-label="Số dòng mỗi trang">${TABLE_PAGE_SIZES.map((s) => `<option value="${s}">${s}</option>`).join("")}</select></label>`;
+  wrap.insertAdjacentElement("afterend", el);
+  const go = (page) => {
+    const st = tablePagers.get(table);
+    st.page = page;
+    drawTablePage(table);
+    wrap.scrollTop = 0; // sang trang mới thì kéo bảng về đầu
+  };
+  el.addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-act]");
+    const st = tablePagers.get(table);
+    if (!b || b.disabled || !st) return;
+    const pages = Math.max(1, Math.ceil(st.total / st.size));
+    const act = b.dataset.act;
+    go(act === "first" ? 1 : act === "prev" ? st.page - 1 : act === "next" ? st.page + 1 : pages);
+  });
+  el.querySelector(".ws-pager-page").addEventListener("change", (e) => {
+    const v = parseInt(e.target.value, 10);
+    go(Number.isFinite(v) ? v : tablePagers.get(table).page);
+  });
+  el.querySelector("select").addEventListener("change", (e) => {
+    const st = tablePagers.get(table);
+    // Đổi cỡ trang: giữ nguyên DÒNG ĐẦU đang xem (trang mới là trang chứa dòng đó).
+    const firstRow = (st.page - 1) * st.size;
+    st.size = tablePageSize = parseInt(e.target.value, 10);
+    go(Math.floor(firstRow / st.size) + 1);
+  });
+  return el;
+}
+function drawTablePage(table) {
+  const st = tablePagers.get(table);
+  const pages = Math.max(1, Math.ceil(st.total / st.size));
+  st.page = Math.min(Math.max(1, st.page), pages);
+  const start = (st.page - 1) * st.size;
+  const end = Math.min(st.total, start + st.size);
+  st.draw(start, end);
+  const el = st.el;
+  el.hidden = st.total <= TABLE_PAGE_SIZES[0]; // chỉ ~100 dòng trở xuống thì không cần chia trang
+  el.querySelector(".ws-pager-range").textContent = st.total ? `Dòng ${fmtCount(start + 1)}–${fmtCount(end)} / ${fmtCount(st.total)}` : "";
+  const input = el.querySelector(".ws-pager-page");
+  input.value = st.page;
+  input.max = pages;
+  el.querySelector(".ws-pager-pages").textContent = fmtCount(pages);
+  el.querySelector("select").value = String(st.size);
+  el.querySelector('[data-act="first"]').disabled = el.querySelector('[data-act="prev"]').disabled = st.page <= 1;
+  el.querySelector('[data-act="next"]').disabled = el.querySelector('[data-act="last"]').disabled = st.page >= pages;
+}
+// renderPreviewTable() có chia trang. `rows` giữ NGUYÊN mảng (không copy) nên cũng là `source` để nhận ra "cùng dữ liệu".
+function renderPagedTable(table, rows, opts) {
+  if (!rows || !rows.length) {
+    mountPagedTable(table, 0, () => { table.innerHTML = ""; });
+    return;
+  }
+  const o = opts || {};
+  const header = rows[0];
+  mountPagedTable(table, rows.length - 1, (start, end) => {
+    const cut = (a) => (a ? a.slice(start, end) : undefined);
+    renderPreviewTable(table, [header, ...rows.slice(1 + start, 1 + end)], {
+      rowNumbers: o.rowNumbers ? o.rowNumbers.slice(start, end) : Array.from({ length: end - start }, (_, k) => start + k + 1),
+      rowClasses: cut(o.rowClasses),
+      cellClasses: cut(o.cellClasses),
+    });
+  }, rows);
 }
 // Công tắc nhiều nửa nối liền (.ft-seg) thay cho <select> ở lựa chọn ngắn:
 // bấm nút nào thì gán giá trị đó cho <select> gốc (đang ẩn) rồi phát sự
@@ -772,7 +940,8 @@ function fillPreviewCard(g, label, dims, rows, note, tableOpts) {
   $(T.previewLabel).textContent = label;
   $(T.previewDims).textContent = dims || "";
   $(T.previewWrap).hidden = !hasTable;
-  if (hasTable) renderPreviewTable($(T.previewTable), rows, tableOpts);
+  // Nhóm Chuyển đổi vẫn xem trước 100 dòng đầu; Tự động + Cần cấu hình xem đủ mọi dòng (chia trang).
+  if (hasTable) (g === "cv" ? renderPreviewTable : renderPagedTable)($(T.previewTable), rows, tableOpts);
   const noteEl = $(T.previewNote);
   noteEl.hidden = !note;
   noteEl.textContent = note || "";
@@ -787,7 +956,7 @@ function renderPipePreview(g) {
     fillPreviewCard(g, p.originalLabel, `JSON · ${(p.currentText || "").length} ký tự`, null, stepsText || "Đầu vào hiện tại là JSON.");
     return;
   }
-  const { rows, totalDataRows } = naiveParseCsvPreview(p.currentText || "", PREVIEW_ROWS);
+  const { rows, totalDataRows } = g === "cv" ? naiveParseCsvPreview(p.currentText || "", PREVIEW_ROWS) : csvPreviewFull(p.currentText || "");
   const colCount = rows.length ? rows[0].length : 0;
   fillPreviewCard(g, p.originalLabel, tableDims(totalDataRows, colCount), rows, stepsText);
 }
@@ -869,7 +1038,7 @@ async function handleFileSelected(g, file) {
     showRawPreview(g, file.name, sizeText, null, "Không xem trước được file, nhưng vẫn chạy bình thường.");
     return;
   }
-  const { rows, totalDataRows } = naiveParseCsvPreview(text, PREVIEW_ROWS);
+  const { rows, totalDataRows } = g === "cv" ? naiveParseCsvPreview(text, PREVIEW_ROWS) : csvPreviewFull(text);
   showRawPreview(g, file.name, tableDims(totalDataRows, rows.length ? rows[0].length : 0), rows, "");
 }
 // Gom đầu vào cho 1 lần gọi backend: đang nối tiếp -> text của bước trước;
@@ -1072,7 +1241,12 @@ function showResultTable(g, tag, rows, dims) {
   $(T.resultCard).hidden = false;
   $(T.resultTag).textContent = tag;
   $(T.resultDims).textContent = dims;
-  renderPreviewTable($(T.resultTable), rows);
+  (g === "cv" ? renderPreviewTable : renderPagedTable)($(T.resultTable), rows);
+}
+// Các dòng của bảng KẾT QUẢ (dòng đầu = tên cột) cho nhóm Tự động + Cần cấu hình: đọc từ chính file kết quả backend trả
+// (result_text, đủ mọi dòng) thay vì preview_rows (backend chỉ gửi 100 dòng đầu, dùng cho Chuyển đổi).
+function resultRowsOf(data) {
+  return data.result_text ? parseCsvFull(data.result_text) : data.preview_rows || [];
 }
 function statusFromStats(stats) {
   const parts = [];
@@ -1307,8 +1481,9 @@ $("ft-run-btn").addEventListener("click", async () => {
   }
   const data = await callBackend($("ft-run-btn"), "Chạy", "/api/noise-tools/" + tool, formData, $(T.error));
   if (!data) return;
-  const colCount = data.preview_rows && data.preview_rows.length ? data.preview_rows[0].length : 0;
-  showResultTable("ft", TOOL_TAB_LABEL[tool], data.preview_rows, tableDims(data.stats.final_row_count, colCount));
+  const resultRows = resultRowsOf(data);
+  const colCount = resultRows.length ? resultRows[0].length : 0;
+  showResultTable("ft", TOOL_TAB_LABEL[tool], resultRows, tableDims(data.stats.final_row_count, colCount));
   $(T.download).disabled = false;
   setStatus($(T.status), statusFromStats(data.stats), "is-ok");
   // Phải đặt listView TRƯỚC recordPipeStep (hàm đó dựng lại khung 01). Chạy xong luôn về chế độ
@@ -2022,6 +2197,8 @@ async function cfInspect(source, label, opts) {
   if (source.file) fd.append("file", source.file);
   else fd.append("text", source.text || "");
   fd.append("include_values", "true"); // kèm danh sách giá trị của cột Nhóm cho "chip giá trị" của ô Biểu thức
+  // File vừa chọn: lấy ĐỦ mọi dòng để xem (bảng xem trước chia trang). Các lần đọc cột khác (text dán, đầu vào nối tiếp) không vẽ bảng nên chỉ cần 100 dòng đầu.
+  if (source.file && !opts.keepPreview) fd.append("include_all_rows", "true");
   let response, data;
   try {
     response = await fetch("/api/noise-tools/inspect", { method: "POST", body: fd });
@@ -2769,17 +2946,20 @@ function renderFlaggedTable(table, columns, flaggedRows) {
   // so sánh" (r.ref) tô nhạt. Các tool khác không có r.hint / r.ref nên bảng vẫn như cũ.
   const hasHint = flaggedRows.some((r) => r.hint);
   const head = `<thead><tr><th>Dòng</th>${hasHint ? "<th>Gợi ý</th>" : ""}${columns.map((c) => `<th>${escapeHtml(c)}</th>`).join("")}</tr></thead>`;
-  const body = flaggedRows.map((r) => {
-    const flagged = new Set(r.flagged);
-    const ref = new Set(r.ref || []);
-    const cells = r.cells.map((v, i) => {
-      const cls = flagged.has(columns[i]) ? ' class="cf-flag"' : ref.has(columns[i]) ? ' class="cf-ref"' : "";
-      return `<td${cls}>${escapeHtml(v)}</td>`;
+  // Mọi dòng lỗi backend gửi đều xem được: chia trang như các bảng khác (chỉ vẽ 1 trang mỗi lần).
+  mountPagedTable(table, flaggedRows.length, (start, end) => {
+    const body = flaggedRows.slice(start, end).map((r) => {
+      const flagged = new Set(r.flagged);
+      const ref = new Set(r.ref || []);
+      const cells = r.cells.map((v, i) => {
+        const cls = flagged.has(columns[i]) ? ' class="cf-flag"' : ref.has(columns[i]) ? ' class="cf-ref"' : "";
+        return `<td${cls}>${escapeHtml(v)}</td>`;
+      }).join("");
+      const hint = hasHint ? `<td class="cf-hint" title="${escapeAttr((r.notes || []).join("\n"))}">${escapeHtml(r.hint || "")}</td>` : "";
+      return `<tr><td>${r.row_number}</td>${hint}${cells}</tr>`;
     }).join("");
-    const hint = hasHint ? `<td class="cf-hint" title="${escapeAttr((r.notes || []).join("\n"))}">${escapeHtml(r.hint || "")}</td>` : "";
-    return `<tr><td>${r.row_number}</td>${hint}${cells}</tr>`;
-  }).join("");
-  table.innerHTML = head + `<tbody>${body}</tbody>`;
+    table.innerHTML = head + `<tbody>${body}</tbody>`;
+  });
 }
 /* ----- Rule "Biểu thức": khung báo cách ĐỌC dữ liệu (cột nào thành kiểu gì) và số dòng bị BỎ QUA ----- */
 const EXPR_KIND_VI = { num: "Số", date: "Ngày", text: "Chữ" };
@@ -2885,8 +3065,10 @@ $("cf-detect-btn").addEventListener("click", async () => {
   // Chú thích dưới bảng chỉ còn giải thích 2 kiểu tô ô (chỉ khi có cột "Gợi ý", tức Phụ thuộc hàm).
   const noteParts = [];
   if (data.flagged_rows.some((r) => r.hint)) noteParts.push("Ô tô đậm = nghi sai · ô tô nhạt = mốc so sánh.");
+  // Danh sách dòng lỗi chỉ bị cắt khi cực lớn (xem CONFIG_TOOL_FLAGGED_LIMIT ở app.py): lúc đó báo rõ, đừng để tưởng đã thấy hết.
+  if (data.truncated) noteParts.push(`Bảng chỉ hiện ${fmtCount(data.flagged_rows.length)}/${fmtCount(data.flagged_rows_count)} dòng lỗi đầu tiên; Áp dụng vẫn xử lý đủ mọi dòng lỗi.`);
   note.hidden = !noteParts.length;
-  note.classList.toggle("is-long", data.flagged_rows.some((r) => r.hint));
+  note.classList.toggle("is-long", data.truncated || data.flagged_rows.some((r) => r.hint));
   note.textContent = noteParts.join(" ");
   if (multi) {
     const colsWithErrors = data.per_column.filter((p) => p.findings_count > 0).length;
@@ -3069,11 +3251,12 @@ async function cfFinishApply(applyExtra, action, btn, idleText) {
   if (!data) return;
   const inp = data._inp;
   const label = CF_TAB_LABEL[state.cf.tool];
-  const colCount = data.preview_rows && data.preview_rows.length ? data.preview_rows[0].length : 0;
+  const resultRows = resultRowsOf(data);
+  const colCount = resultRows.length ? resultRows[0].length : 0;
   $("cf-result-table-wrap").hidden = false;
   $("cf-result-note").hidden = true;
   $("cf-expr-info").hidden = true; // dữ liệu đã đổi, khung báo của lần phát hiện không còn đúng
-  showResultTable("cf", label, data.preview_rows, tableDims(data.stats.final_row_count, colCount));
+  showResultTable("cf", label, resultRows, tableDims(data.stats.final_row_count, colCount));
   $(T.download).disabled = false;
   $("cf-handling").hidden = true;
   setStatus($(T.status), det.multi

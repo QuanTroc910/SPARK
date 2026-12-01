@@ -434,6 +434,22 @@ input[type="checkbox"] { accent-color: #111; width: 16px; height: 16px; }
 }
 .ft-raw-preview { flex: 1 1 auto; min-height: 0; }
 
+/* Chia trang bảng dữ liệu (nhóm Tự động + Cần cấu hình; workspace.js: mountPagedTable). Bảng xem ĐỦ mọi dòng nhưng chỉ vẽ 1 trang
+   (100 / 500 / 1000 dòng): khung cuộn có chiều cao tối đa nên thanh chia trang luôn nằm ngay dưới bảng, tiêu đề cột dính trên cùng. */
+.cyd-table .table-wrap.is-paged { max-height: min(72vh, 760px); }
+.ws-pager {
+  flex: 0 0 auto; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px;
+  padding: 8px 12px; border-top: 1px solid #111; background: var(--bg);
+  font-family: "IBM Plex Mono", monospace; font-size: 11.5px; color: var(--ink-dim);
+}
+.ws-pager-nav, .ws-pager-where, .ws-pager-size { display: inline-flex; align-items: center; gap: 6px; }
+.ws-pager .btn { border-radius: 0; padding: 4px 10px; font-family: inherit; }
+.ws-pager-page { width: 64px; padding: 4px 6px; border: 1px solid #111; border-radius: 0; background: var(--surface-2); font: inherit; text-align: center; }
+.ws-pager-size select { padding: 4px 6px; border: 1px solid #111; border-radius: 0; background: var(--surface-2); font: inherit; }
+/* Khung cuộn bị ẩn (chưa có bảng) thì thanh chia trang đứng ngay sau nó cũng ẩn. */
+.table-wrap[hidden] + .ws-pager { display: none; }
+@media (max-width: 640px) { .ws-pager { justify-content: center; } }
+
 /* Khung "ĐANG CHỜ DỮ LIỆU": nền gạch chéo mờ phủ cả vùng, ở giữa là hộp viền
    đứt có thẻ đen đè mép trên, 3 cột thanh xám giả bảng, 2 dòng chú thích mono. */
 .ft-result-skeleton {

@@ -1301,9 +1301,11 @@ def _delimiter_param(form, field_name: str, allow_auto: bool) -> str:
     return value
 
 
-# Số dòng DỮ LIỆU tối đa hiện ở các bảng xem trước (Free Tools, Convert, Cần cấu
-# hình -- cả khung Đầu vào lẫn Kết quả). Phải KHỚP hằng số PREVIEW_ROWS trong
-# frontend/workspace.js (khung Đầu vào được trình duyệt tự cắt theo số đó).
+# Số dòng DỮ LIỆU tối đa hiện ở các bảng xem trước của nhóm CHUYỂN ĐỔI (cả khung Đầu vào lẫn
+# Kết quả). Phải KHỚP hằng số PREVIEW_ROWS trong frontend/workspace.js (khung Đầu vào được trình
+# duyệt tự cắt theo số đó). Hai nhóm Tự động + Cần cấu hình KHÔNG còn bị cắt: trình duyệt đọc đủ
+# dòng từ result_text rồi chia trang, các danh sách "Xem ..." và /inspect (include_all_rows) trả đủ
+# dòng; `preview_rows` của chúng chỉ còn là dữ liệu phụ cho client cũ.
 # Chỉ giới hạn việc HIỂN THỊ -- xử lý và file tải xuống luôn đủ toàn bộ dòng.
 PREVIEW_DATA_ROWS = 100
 
@@ -1494,7 +1496,7 @@ def noise_tool_remove_duplicates():
         duplicate_preview = preview_duplicate_rows(
             df, subset_columns, keep,
             ignore_case=ignore_case, ignore_whitespace=ignore_whitespace,
-            limit=PREVIEW_DATA_ROWS,
+            limit=len(df),  # ĐỦ mọi dòng trùng (trình duyệt chia trang), không cắt ở 100 dòng
         )
     except QuickToolError as exc:
         return jsonify({"error": str(exc)}), 400
@@ -1520,7 +1522,7 @@ def noise_tool_trim_whitespace():
         # VÀO với đúng cùng 2 tuỳ chọn, nên khớp đúng tập ô vừa bị đổi.
         trim_preview = preview_trim_changes(
             df, collapse_repeated=collapse_repeated, remove_zero_width=remove_zero_width,
-            limit=PREVIEW_DATA_ROWS,
+            limit=len(df),  # ĐỦ mọi dòng có ô đã sửa
         )
     except QuickToolError as exc:
         return jsonify({"error": str(exc)}), 400
@@ -1553,7 +1555,7 @@ def noise_tool_blanks():
         result_df, stats, outcome = quick_handle_blanks(
             df, column_actions, remove_empty_rows=remove_empty_rows, remove_empty_columns=remove_empty_columns
         )
-        blank_preview = preview_blank_changes(df, outcome, limit=PREVIEW_DATA_ROWS)
+        blank_preview = preview_blank_changes(df, outcome, limit=len(df))  # ĐỦ mọi dòng bị đụng tới
     except QuickToolError as exc:
         return jsonify({"error": str(exc)}), 400
     except Exception as exc:
@@ -1603,7 +1605,7 @@ def noise_tool_format_noise():
         action = request.form.get("action", "report")
         mask = find_format_errors(df, column_types)
         result_df, stats = quick_fix_format_noise(df, mask, action)
-        format_preview = preview_format_errors(df, mask, limit=PREVIEW_DATA_ROWS)
+        format_preview = preview_format_errors(df, mask, limit=len(df))  # ĐỦ mọi dòng có ô sai
     except QuickToolError as exc:
         return jsonify({"error": str(exc)}), 400
     except Exception as exc:
@@ -1628,7 +1630,9 @@ CONFIG_TOOL_NOISE_TYPE = {
     "outlier": NoiseType.OUTLIER,
     "inconsistent-category": NoiseType.INCONSISTENT_CATEGORY,
 }
-CONFIG_TOOL_FLAGGED_LIMIT = 200  # số dòng bị gắn cờ tối đa trả về cho FE hiện bảng
+# Số dòng bị gắn cờ tối đa trả về cho FE hiện bảng (trình duyệt chia trang nên xem được đủ). Chỉ cắt khi cực lớn để response không phình
+# quá mức (vd cột zero-inflated bị IQR gắn cờ gần hết cả file); bị cắt thì `truncated` = true và giao diện báo rõ. Áp dụng vẫn xử lý ĐỦ mọi dòng lỗi.
+CONFIG_TOOL_FLAGGED_LIMIT = 100_000
 CONFIG_TOOL_ROW_LIST_LIMIT = 300_000  # quá số dòng lỗi này thì không trả danh sách số dòng theo cột (tránh response quá nặng)
 INSPECT_VALUE_CHIP_LIMIT = 30  # số giá trị chữ phổ biến nhất của mỗi cột category được trả cho "chip giá trị" (phần còn lại chỉ báo số lượng)
 
@@ -1646,7 +1650,8 @@ def _df_preview_rows(df: pd.DataFrame, limit: int = PREVIEW_DATA_ROWS) -> list:
 @login_required
 def noise_tool_inspect():
     """Đọc nhanh file/text vừa chọn: tên cột + kiểu dữ liệu đoán sẵn
-    (guess_column_dtype(), cùng hàm /api/upload dùng) + 20 dòng xem trước.
+    (guess_column_dtype(), cùng hàm /api/upload dùng) + 100 dòng xem trước
+    (field `include_all_rows` = true thì trả ĐỦ mọi dòng, cho bảng xem trước chia trang của file vừa chọn).
     FE dùng để dựng dropdown chọn cột cho các tool cần cấu hình (kể cả file
     Excel mà trình duyệt không tự đọc được). Không giữ lại gì sau khi trả."""
     try:
@@ -1679,7 +1684,7 @@ def noise_tool_inspect():
             },
             "column_values": column_values,
             "row_count": int(len(df)),
-            "preview_rows": _df_preview_rows(df),
+            "preview_rows": _df_preview_rows(df, len(df) if _as_bool(request.form.get("include_all_rows", "false")) else PREVIEW_DATA_ROWS),
         }
     )
 
@@ -1982,8 +1987,10 @@ def noise_tool_configured():
             fd_analyses = _fd_analyses(df, cross_rules) if is_fd else []
             fd_cells, fd_summary = _fd_cell_info(fd_analyses) if is_fd else ({}, None)
             rows = []
-            for i in indices[:CONFIG_TOOL_FLAGGED_LIMIT]:
-                values = ["" if v is None else str(v) for v in df.loc[i].tolist()]
+            shown_indices = indices[:CONFIG_TOOL_FLAGGED_LIMIT]
+            # Lấy các dòng lỗi MỘT lần rồi duyệt (df.loc[i] từng dòng chậm cỡ chục giây khi có hàng chục nghìn dòng lỗi).
+            for i, row_values in zip(shown_indices, df.loc[shown_indices].itertuples(index=False, name=None)):
+                values = ["" if v is None else str(v) for v in row_values]
                 entry = {"row_number": int(i) + 1, "cells": values, "flagged": sorted(flagged[i])}
                 if i in fd_cells:
                     info = fd_cells[i]
