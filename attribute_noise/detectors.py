@@ -11,26 +11,22 @@ EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 PHONE_RE = re.compile(r"^0\d{9}$")
 INTEGER_RE = re.compile(r"^[+-]?\d+$")
 
-
+#HAM PHU
 def _is_missing(text: str, cfg: ColumnNoiseConfig) -> bool:
     """Kiểm tra 1 chuỗi (đã ép về str) có phải là giá trị 'thiếu' hay không.
-
-    Dùng chung cho mọi detector khác để BỎ QUA các ô đang thiếu -- vì 1 ô
-    thiếu thì không nên vừa bị báo missing_value vừa bị báo thêm format_noise/
-    out_of_range/... (tránh báo trùng nhiều loại noise trên cùng 1 ô).
+    null,n/a ..... cac cai thuoc missing_palceholdes deu coi la trong
     """
     normalized = text.strip().lower()
     return normalized in [p.lower() for p in cfg.missing_placeholders]
 
-
+#HAM 1 : Loại noise 1: MISSING VALUE
 def detect_missing_value(series: pd.Series, cfg: ColumnNoiseConfig) -> pd.Series:
-    """Loại noise 1: MISSING VALUE.
-
+    """
     Trả về Series bool cùng index với series đầu vào: True = ô đó bị thiếu.
     """
     return series.astype(str).apply(lambda v: _is_missing(v, cfg))
 
-
+#HAM PHU 2.1
 def _is_valid_format(value: str, cfg: ColumnNoiseConfig) -> bool:
     """Kiểm tra 1 giá trị có ĐÚNG định dạng kỳ vọng theo cfg.dtype hay không.
 
@@ -68,11 +64,13 @@ def _is_valid_format(value: str, cfg: ColumnNoiseConfig) -> bool:
     return True  # TEXT: không ràng buộc định dạng
 
 
+# HAM 2 : Loại noise 2: FORMAT / TYPE NOISE (sai định dạng, sai kiểu dữ liệu).
 def detect_format_noise(series: pd.Series, cfg: ColumnNoiseConfig) -> pd.Series:
-    """Loại noise 2: FORMAT / TYPE NOISE (sai định dạng, sai kiểu dữ liệu)."""
     return ~series.astype(str).apply(lambda v: _is_valid_format(v, cfg))
 
 
+
+#HAM PHU 3.1
 def _to_numeric_or_nan(value: str) -> float:
     """Cố ép 1 chuỗi về số thực; không ép được thì trả về NaN.
 
@@ -85,11 +83,8 @@ def _to_numeric_or_nan(value: str) -> float:
     except ValueError:
         return float("nan")
 
-
+# HAM 3 : Loại noise 3: OUT OF RANGE -  so với min_value/max_value đã khai báo
 def detect_out_of_range(series: pd.Series, cfg: ColumnNoiseConfig) -> pd.Series:
-    """Loại noise 3: OUT OF RANGE (giá trị đúng định dạng nhưng vô lý về mặt
-    logic, vd tuổi = -5, tuổi = 250) -- so với min_value/max_value đã khai báo.
-    """
     if cfg.min_value is None and cfg.max_value is None:
         return pd.Series(False, index=series.index)
 
@@ -100,10 +95,10 @@ def detect_out_of_range(series: pd.Series, cfg: ColumnNoiseConfig) -> pd.Series:
     return numeric.notna() & ((numeric < lower_bound) | (numeric > upper_bound))
 
 
+# HAM PHU 4.1 : Z-score + IQR
 def outlier_bounds(valid_numeric: pd.Series, method: str, threshold: float) -> Optional[tuple[float, float]]:
     """Biên [dưới, trên] của vùng "bình thường" theo 1 phương pháp, tính từ các giá trị số hợp lệ của cột.
     Trả None nếu phương pháp suy biến (z-score mà mọi giá trị giống hệt nhau -> độ lệch chuẩn 0, không có biên có nghĩa).
-
     Dùng CHUNG cho detect_outlier() và cho bước "kéo về biên" (attribute_handling._resolve_cap_bounds) để 2 nơi luôn ra cùng
     1 công thức -- cap đúng ngay tại biên đã dùng để báo lỗi."""
     if method == "zscore":
@@ -112,21 +107,18 @@ def outlier_bounds(valid_numeric: pd.Series, method: str, threshold: float) -> O
         if std == 0:
             return None
         return mean - threshold * std, mean + threshold * std
+        # ô nào cách trung binh 3 độ lệch chuân thì gán cò
     # mặc định dùng "iqr"
     q1 = valid_numeric.quantile(0.25)
     q3 = valid_numeric.quantile(0.75)
     iqr = q3 - q1
     return q1 - threshold * iqr, q3 + threshold * iqr
 
-
+#HAM PHU 4.2  : xem co suy bien hay khong
 def iqr_degenerate_info(series: pd.Series) -> Optional[dict]:
-    """Nhận biết IQR "suy biến": Q1 == Q3, tức đa số ô trong cột cùng 1 giá trị (vd cột có 80% là số 0, kiểu `capital.gain`).
-    Khi đó vùng "bình thường" của IQR co lại thành đúng 1 điểm [Q1, Q3], nên MỌI giá trị khác đều bị coi là bất thường -- kể cả những
-    giá trị là dữ liệu thật -- và "kéo về biên" sẽ ép hết về giá trị phổ biến, mất dữ liệu (xem CLAUDE.md mục 9, 23).
-
-    Trả None nếu IQR > 0 hoặc có dưới 4 ô số hợp lệ (cùng ngưỡng với detect_outlier(): quá ít điểm thì detect không chạy).
-    Ngược lại trả {"value": giá trị phổ biến (= Q1 = Q3), "share": tỉ lệ ô bằng đúng giá trị đó, "valid_count": số ô số hợp lệ}.
-    KHÔNG đổi kết quả detect -- chỉ để giao diện cảnh báo người dùng (họ quyết định xử lý)."""
+    """
+    Kiêm tra hàm có suy biến không, Q1 và Q3 có bàng nhau khong
+    """
     numeric = series.astype(str).apply(_to_numeric_or_nan).dropna()
     if len(numeric) < 4:
         return None
@@ -136,7 +128,7 @@ def iqr_degenerate_info(series: pd.Series) -> Optional[dict]:
         return None
     return {"value": float(q1), "share": float((numeric == q1).mean()), "valid_count": int(len(numeric))}
 
-
+# HAM 4
 def detect_outlier(series: pd.Series, cfg: ColumnNoiseConfig) -> pd.Series:
     """Loại noise 4: OUTLIER (giá trị đúng định dạng, trong khoảng hợp lệ,
     nhưng lệch bất thường so với PHÂN BỐ chung của cả cột).
@@ -165,10 +157,10 @@ def detect_outlier(series: pd.Series, cfg: ColumnNoiseConfig) -> pd.Series:
     return flagged
 
 
-def detect_inconsistent_category(series: pd.Series, cfg: ColumnNoiseConfig) -> pd.Series:
-    """Loại noise 5: INCONSISTENT CATEGORY (cùng 1 ý nghĩa nhưng viết khác
-    nhau, vd "Nam"/"nam"/"NAM "/"Sale" thay vì "Sales").
 
+# HAM 5  : INCONSISTENT CATEGORY (cùng 1 ý nghĩa nhưng viết khác  nhau, vd "Nam"/"nam"/"NAM "/"Sale" thay vì "Sales"
+def detect_inconsistent_category(series: pd.Series, cfg: ColumnNoiseConfig) -> pd.Series:
+    """
     Cần cfg.valid_categories = danh sách giá trị "chuẩn" (canonical). Với mỗi
     ô không khớp CHÍNH XÁC 1 giá trị chuẩn nào, ta thử:
       1) So khớp sau khi chuẩn hoá (strip + lowercase) -- bắt lỗi khác hoa/thường
@@ -188,7 +180,8 @@ def detect_inconsistent_category(series: pd.Series, cfg: ColumnNoiseConfig) -> p
     def is_inconsistent(value) -> bool:
         text = str(value).strip()
         if _is_missing(text, cfg):
-            return False
+            return False # việc cua miss_value
+
         if text in canonical_exact:
             return False  # khớp chính xác -> không có vấn đề gì
 
@@ -196,17 +189,16 @@ def detect_inconsistent_category(series: pd.Series, cfg: ColumnNoiseConfig) -> p
         for canon_norm in canonical_normalized:
             if normalized == canon_norm:
                 return True  # chỉ khác hoa/thường hoặc khoảng trắng
-            similarity = SequenceMatcher(None, normalized, canon_norm).ratio()
+            similarity = SequenceMatcher(None, normalized, canon_norm).ratio() # ham do giong chuoi
             if similarity >= cfg.category_similarity_threshold:
                 return True  # đủ giống -> nghi là lỗi chính tả của giá trị chuẩn này
         return False
 
     return series.astype(str).apply(is_inconsistent)
 
-
+# HÀM 6 : WHITESPACE / SPECIAL CHARACTER NOISE
 def detect_whitespace_noise(series: pd.Series, cfg: ColumnNoiseConfig) -> pd.Series:
-    """Loại noise 6: WHITESPACE / SPECIAL CHARACTER NOISE.
-
+    """
     Bắt các trường hợp:
       - Có khoảng trắng thừa ở đầu/cuối chuỗi (vd "  Ten Nguoi").
       - Có ký tự tab/xuống dòng lẫn trong giá trị.
@@ -234,11 +226,9 @@ def detect_whitespace_noise(series: pd.Series, cfg: ColumnNoiseConfig) -> pd.Ser
 
     return series.astype(str).apply(has_issue)
 
-
+# HAM 7 : DUPLICATE ROW -- khác các hàm trên vì kiểm tra CẢ DÒNG (hoặc 1 nhóm cột) thay vì 1 cột đơn lẻ, nên nhận vào cả DataFrame.
 def detect_duplicate_rows(df: pd.DataFrame, subset_columns: list[str] | None = None) -> pd.Series:
-    """Loại noise 7: DUPLICATE ROW -- khác các hàm trên vì kiểm tra CẢ DÒNG
-    (hoặc 1 nhóm cột) thay vì 1 cột đơn lẻ, nên nhận vào cả DataFrame.
-
+    """
     keep=False: đánh dấu True cho TẤT CẢ các dòng nằm trong 1 nhóm trùng nhau
     (kể cả dòng xuất hiện đầu tiên), để người dùng nhìn thấy đủ các bản sao
     và tự quyết định giữ lại dòng nào.
