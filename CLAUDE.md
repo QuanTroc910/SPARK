@@ -2239,7 +2239,7 @@ KHÔNG còn là luồng người dùng thấy. Việc nợ chưa làm xem mục 
       kiểm tra bổ sung sau B (23 kiểm tra, 0 hỏng): không còn id nào của 4 khối đã xoá, 4 ô trên thanh bước, `window.DenoiseFlow` chỉ còn `currentStep` + `loadCsvText`, luồng «Tự động → nút Nhãn sai ở Xong · xử lý tiếp bằng» (chuyển dữ liệu, tải lên, phát hiện, xử lý, đóng hộp xác nhận khi rời bước, tải file mới khoá lại các bước sau).
       Lỗi gặp khi viết kịch bản kiểm thử (không phải lỗi của app): chuỗi nối tiếp giữa các tool làm tool sau dùng nhầm đầu ra của tool trước thay vì file vừa chọn → phải bấm «Tải file khác» trước (đúng cách người dùng thật làm).
 
-63. **30/11/2026 — Xoá 3 kiểu quy tắc liên cột cũ COMPARE / CONDITIONAL / FORMULA (Quân yêu cầu) — ĐÃ XONG, ĐÃ TEST (chưa commit/push lúc ghi; tag sao lưu CỤC BỘ `truoc-xoa-kieu-rule-cu`, KHÔNG push tag):**
+63. **30/11/2026 — Xoá 3 kiểu quy tắc liên cột cũ COMPARE / CONDITIONAL / FORMULA (Quân yêu cầu) — ĐÃ XONG, ĐÃ TEST, ĐÃ PUSH (tag sao lưu CỤC BỘ `truoc-xoa-kieu-rule-cu`, KHÔNG push tag):**
     - **Lý do:** 3 kiểu này chỉ phục vụ giao diện cũ `index.html` (đã xoá ở mục 61); "Biểu thức" (mục 24-25) làm được đủ cả ba (`A < B`, `a == b * c`, `A => B`). Grep toàn repo trước khi cắt: không còn `.js` / `.html` / test / experiment nào dùng.
     - **`config.py` GIỮ NGUYÊN BẢN CỦA QUÂN (quyết định 1/12/2026):** Quân sửa tay chú thích `config.py` trên máy mình (rút gọn docstring, bỏ vài dòng chú thích) và muốn kéo code về thì tệp đó y nguyên, nên commit dùng đúng bản Quân dán.
       Bản này VẪN CÒN `CompareOperator`, `RuleValueType`, `RuleType.COMPARE` / `CONDITIONAL` / `FORMULA` và 13 field của 3 kiểu cũ (chưa dọn như các tệp khác); không tệp nào còn dùng chúng.
@@ -2257,6 +2257,12 @@ KHÔNG còn là luồng người dùng thấy. Việc nợ chưa làm xem mục 
       duyệt web Playwright 66 kiểm tra, 0 hỏng, 0 lỗi console / trang, 0 request ≥ 400, 124 mục so với trước chỉ khác tên tài khoản ngẫu nhiên;
       bộ thăm dò quy tắc liên cột (script ngoài repo, gọi route thật): Biểu thức (4 câu, gồm `=>` và 1 câu lỗi tên cột), `if_then`, Phụ thuộc hàm 1 cột và nhiều cột, apply (chạy thử xoá dòng, sửa về giá trị phổ biến), và `detect_noise()` trực tiếp = giống hệt từng trường; 3 kiểu cũ: 200 → 400 như dự kiến.
     - **Kiểm chứng lại với `config.py` của Quân:** `import app` chạy; bộ thăm dò quy tắc liên cột giống hệt bản trước từng trường (Biểu thức, `if_then`, Phụ thuộc hàm, apply, `detect_noise()`), riêng 3 kiểu cũ trả 400 với câu báo ở trên; `tests/test_fd_majority.py` 30 đạt, `test_purge.py` 21 đạt, `test_boruta.py` 46 đạt.
+
+64. **30/11/2026 — Thêm sơ đồ mã nguồn vào `docs/` (Quân yêu cầu) — ĐÃ XONG, ĐÃ PUSH:**
+    - `docs/so_do_ma_nguon.html` (trang HTML tự chứa, giống bản artifact "Sơ đồ mã nguồn Denoise" trên claude.ai) + `docs/so_do_ma_nguon.pdf` (10 trang A4, in từ chính trang đó bằng Chromium/Playwright).
+    - Nội dung: Hình 1 bốn lớp (giao diện → `app.py` → 4 module lõi → nơi lưu), Hình 2 luồng một tool Attribute, Hình 3 luồng tìm nhãn sai (chuẩn bị → CL + Mutual k-NN → bộ kết hợp), Hình 4 bảng từng tệp (số dòng, làm gì, mục khoá luận), Hình 5 tra ngược mục khoá luận → tệp.
+    - Số dòng/số route lấy theo commit `bc17440` (sau mục 62): `app.py` 2.185 dòng, 25 route; `workspace-flow.js` 1.422; `workspace.html` 1.652; `workspace.css` 1.434. Bản mã nộp kèm khoá luận là `9bb875e` (mục 3.4.2 của khoá luận vẫn nhắc route cũ).
+    - Chỉ thêm tài liệu, KHÔNG sửa code; web không đọc thư mục `docs/`. Sửa code sau này thì cập nhật lại số dòng trong sơ đồ.
 
 ## Kế hoạch tiếp theo (chưa code) — THỨ TỰ đã thống nhất
 

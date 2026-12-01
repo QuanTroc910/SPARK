@@ -1,0 +1,537 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sơ đồ mã nguồn Denoise</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Hướng thiết kế: trang tài liệu kỹ thuật, nền xám lạnh, một màu nhấn cobalt (cùng màu thương hiệu Denoise),
+   sơ đồ SVG vẽ tay thẳng hàng theo lưới, bảng tệp nhóm theo thư mục. */
+:root {
+  --bg: #f4f5f8; --surface: #ffffff; --band: #eceef4; --ink: #161a2b; --muted: #5a6075;
+  --line: #d3d7e3; --line-strong: #9aa1b8; --accent: #2f4bff; --accent-soft: #e4e8ff;
+  --ok: #1e7a4f; --ok-soft: #dff3e8; --warn: #8a5a00; --warn-soft: #fbefd0;
+  --sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", "DejaVu Sans", sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, "DejaVu Sans Mono", monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #11131c; --surface: #1a1d2b; --band: #161926; --ink: #e8eaf4; --muted: #a0a6bd;
+    --line: #2d3248; --line-strong: #5d6585; --accent: #8b9dff; --accent-soft: #232a52;
+    --ok: #62d49a; --ok-soft: #173326; --warn: #f0c060; --warn-soft: #3a2d10; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #11131c; --surface: #1a1d2b; --band: #161926; --ink: #e8eaf4; --muted: #a0a6bd;
+  --line: #2d3248; --line-strong: #5d6585; --accent: #8b9dff; --accent-soft: #232a52;
+  --ok: #62d49a; --ok-soft: #173326; --warn: #f0c060; --warn-soft: #3a2d10; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--sans); font-size: 16px; line-height: 1.55; }
+.wrap { max-width: 1040px; margin: 0 auto; padding: 32px 16px 72px; }
+h1, h2, h3 { text-wrap: balance; line-height: 1.25; margin: 0; }
+h1 { font-size: 30px; font-weight: 600; letter-spacing: -0.01em; }
+h2 { font-size: 22px; font-weight: 600; margin-top: 56px; }
+p { margin: 0; }
+.lede { margin-top: 10px; color: var(--muted); max-width: 68ch; }
+.sec-note { margin-top: 8px; color: var(--muted); max-width: 72ch; }
+code, .mono { font-family: var(--mono); font-size: 0.88em; }
+.step-no { color: var(--accent); font-family: var(--mono); font-weight: 500; margin-right: 8px; }
+figure { margin: 20px 0 0; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 14px 12px; }
+figure svg { display: block; width: 100%; height: auto; min-width: 640px; }
+.scroll-x { overflow-x: auto; }
+figcaption { margin-top: 10px; font-size: 14px; color: var(--muted); max-width: 80ch; }
+.band { fill: var(--band); stroke: var(--line); }
+.box { fill: var(--surface); stroke: var(--line-strong); stroke-width: 1.2; }
+.box-acc { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1.4; }
+.box-ok { fill: var(--ok-soft); stroke: var(--ok); stroke-width: 1.2; }
+.box-warn { fill: var(--warn-soft); stroke: var(--warn); stroke-width: 1.2; }
+.chip { fill: var(--surface); stroke: var(--line); }
+.t { fill: var(--ink); font-family: var(--sans); font-size: 13px; font-weight: 600; }
+.t-sub { fill: var(--muted); font-family: var(--sans); font-size: 11.5px; }
+.t-mono { fill: var(--accent); font-family: var(--mono); font-size: 11px; }
+.t-cap { fill: var(--muted); font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.06em; }
+.t-lab { fill: var(--muted); font-family: var(--sans); font-size: 11.5px; }
+.t-num { fill: var(--accent); font-family: var(--mono); font-size: 12px; font-weight: 500; }
+.ln { stroke: var(--line-strong); stroke-width: 1.4; fill: none; }
+.ln-acc { stroke: var(--accent); stroke-width: 1.6; fill: none; }
+.ln-dash { stroke: var(--line-strong); stroke-width: 1.4; fill: none; stroke-dasharray: 5 4; }
+.arr-fill { fill: var(--line-strong); }
+.arr-acc { fill: var(--accent); }
+.group { margin-top: 28px; }
+.group-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; padding-bottom: 8px; border-bottom: 2px solid var(--ink); }
+.group-head .path { font-family: var(--mono); font-size: 15px; font-weight: 500; }
+.group-head .what { color: var(--muted); font-size: 14px; }
+.tbl-scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; min-width: 720px; }
+th { text-align: left; font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 500; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+td { vertical-align: top; padding: 10px; border-bottom: 1px solid var(--line); font-size: 14.5px; }
+td.f { font-family: var(--mono); font-size: 13px; white-space: nowrap; }
+td.n { font-family: var(--mono); font-size: 12.5px; color: var(--muted); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+td.th { font-size: 13.5px; min-width: 150px; }
+.tag { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 500; white-space: nowrap; margin: 0 4px 4px 0; }
+.tag-ch { background: var(--accent-soft); color: var(--accent); }
+.tag-ok { background: var(--ok-soft); color: var(--ok); }
+.tag-warn { background: var(--warn-soft); color: var(--warn); }
+.tag-mute { background: var(--band); color: var(--muted); }
+.callout { margin-top: 18px; padding: 12px 14px; border-left: 4px solid var(--accent); background: var(--accent-soft); border-radius: 0 8px 8px 0; font-size: 14.5px; max-width: 80ch; }
+.callout strong { font-weight: 600; }
+ul.plain { margin: 12px 0 0; padding-left: 20px; max-width: 80ch; }
+ul.plain li { margin: 6px 0; }
+.legend { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 14px; font-size: 14px; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { width: 14px; height: 14px; border-radius: 3px; display: inline-block; border: 1.2px solid var(--line-strong); background: var(--surface); }
+.legend i.acc { background: var(--accent-soft); border-color: var(--accent); }
+.legend i.ok { background: var(--ok-soft); border-color: var(--ok); }
+.legend i.warn { background: var(--warn-soft); border-color: var(--warn); }
+.map td { font-size: 14px; }
+@media (max-width: 480px) { h1 { font-size: 25px; } h2 { font-size: 20px; } }
+@media print {
+  @page { size: A4; margin: 12mm 10mm; }
+  body { background: #fff; font-size: 13px; }
+  .wrap { max-width: none; padding: 0; }
+  h2 { margin-top: 28px; break-after: avoid; }
+  figure, tr, .callout, .group-head, .group { break-inside: avoid; }
+  .group-head { break-after: avoid; }
+  figure svg { min-width: 0; }
+  table { min-width: 0; }
+  td { font-size: 12.5px; padding: 7px 8px; }
+  .pb { break-before: page; }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>Sơ đồ mã nguồn Denoise</h1>
+<p class="lede">Ba hình về cách chương trình chạy, bảng nói từng tệp nằm ở đâu, làm gì và được trình bày ở mục nào của khoá luận, cuối cùng là bảng tra ngược từ mục khoá luận sang tệp. Số dòng và tên hàm lấy từ repo SPARK, nhánh <code>claude/new-session-n33q2v</code>, commit <code>bc17440</code> (30/11, sau khi đã dọn code cũ). Bản mã nộp kèm khoá luận là commit <code>9bb875e</code>. Số mục đối chiếu với bản khoá luận đã nộp.</p>
+
+<!-- ================= HÌNH 1 ================= -->
+<h2><span class="step-no">Hình 1</span>Chương trình gồm những lớp nào</h2>
+<p class="sec-note">Người dùng chỉ thấy lớp trên cùng. Mọi tính toán nằm ở lớp "Lõi Python", <code>app.py</code> ở giữa chỉ nhận yêu cầu, gọi hàm rồi trả JSON.</p>
+
+<figure>
+<div class="scroll-x">
+<svg viewBox="0 0 960 580" role="img" aria-label="Bốn lớp của chương trình: trình duyệt gọi máy chủ Flask bằng JSON, Flask gọi bốn module lõi Python, dữ liệu nằm trong RAM và một tệp SQLite">
+  <defs>
+    <marker id="a1" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="arr-fill"/></marker>
+    <marker id="a1c" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="arr-acc"/></marker>
+  </defs>
+  <rect class="band" x="20" y="14" width="904" height="112" rx="10"/>
+  <text class="t-cap" x="36" y="34">TRÌNH DUYỆT · frontend/ (cùng style.css dùng chung)</text>
+  <rect class="box-acc" x="36" y="48" width="206" height="66" rx="8"/>
+  <text class="t" x="50" y="72">workspace.html</text>
+  <text class="t-sub" x="50" y="90">1.652 dòng</text>
+  <text class="t-sub" x="50" y="105">khung 9 khối trong 1 trang</text>
+  <rect class="box-acc" x="258" y="48" width="206" height="66" rx="8"/>
+  <text class="t" x="272" y="72">workspace.js</text>
+  <text class="t-sub" x="272" y="90">3.113 dòng</text>
+  <text class="t-sub" x="272" y="105">trang chủ · 3 nhóm tool · đăng nhập</text>
+  <rect class="box-acc" x="480" y="48" width="206" height="66" rx="8"/>
+  <text class="t" x="494" y="72">workspace-flow.js</text>
+  <text class="t-sub" x="494" y="90">1.422 dòng</text>
+  <text class="t-sub" x="494" y="105">nhánh Nhãn sai, 4 bước</text>
+  <rect class="box" x="702" y="48" width="206" height="66" rx="8"/>
+  <text class="t" x="716" y="72">workspace.css + style.css</text>
+  <text class="t-sub" x="716" y="90">1.434 + 617 dòng</text>
+  <text class="t-sub" x="716" y="105">kiểu giao diện</text>
+
+  <line class="ln-acc" x1="480" y1="126" x2="480" y2="176" marker-end="url(#a1c)"/>
+  <text class="t-lab" x="494" y="156">fetch /api/… (JSON hoặc multipart) + cookie đăng nhập</text>
+
+  <rect class="band" x="20" y="176" width="904" height="120" rx="10"/>
+  <text class="t-cap" x="36" y="196">MÁY CHỦ · app.py (2.185 dòng, 25 route)</text>
+  <rect class="box-acc" x="36" y="212" width="164" height="66" rx="8"/>
+  <text class="t" x="50" y="236">Tài khoản</text>
+  <text class="t-mono" x="50" y="254">/api/auth/*</text>
+  <text class="t-sub" x="50" y="269">5 route</text>
+  <rect class="box-acc" x="216" y="212" width="164" height="66" rx="8"/>
+  <text class="t" x="230" y="236">Tải lên</text>
+  <text class="t-mono" x="230" y="254">/api/upload</text>
+  <text class="t-sub" x="230" y="269">đọc bằng load_data()</text>
+  <rect class="box-acc" x="396" y="212" width="164" height="66" rx="8"/>
+  <text class="t" x="410" y="236">Tool nhỏ</text>
+  <text class="t-mono" x="410" y="254">/api/noise-tools/*</text>
+  <text class="t-sub" x="410" y="269">9 route, không cần file_id</text>
+  <rect class="box-acc" x="576" y="212" width="164" height="66" rx="8"/>
+  <text class="t" x="590" y="236">Nhãn sai</text>
+  <text class="t-mono" x="590" y="254">/api/class-noise/*</text>
+  <text class="t-sub" x="590" y="269">detect · apply · undo · reset</text>
+  <rect class="box-acc" x="756" y="212" width="164" height="66" rx="8"/>
+  <text class="t" x="770" y="236">Chuyển đổi</text>
+  <text class="t-mono" x="770" y="254">/api/convert/*</text>
+  <text class="t-sub" x="770" y="269">3 route</text>
+
+  <rect class="band" x="20" y="316" width="904" height="156" rx="10"/>
+  <text class="t-cap" x="36" y="336">LÕI PYTHON · không phụ thuộc Flask</text>
+  <line class="ln-acc" x1="118" y1="278" x2="118" y2="388" marker-end="url(#a1c)"/>
+  <line class="ln-acc" x1="478" y1="278" x2="478" y2="388" marker-end="url(#a1c)"/>
+  <line class="ln-acc" x1="658" y1="278" x2="658" y2="388" marker-end="url(#a1c)"/>
+  <line class="ln-acc" x1="838" y1="278" x2="838" y2="388" marker-end="url(#a1c)"/>
+  <text class="t-lab" x="128" y="372">gọi hàm Python</text>
+
+  <rect class="box-ok" x="36" y="388" width="164" height="68" rx="8"/>
+  <text class="t" x="50" y="412">accounts/</text>
+  <text class="t-sub" x="50" y="430">đăng ký, đăng nhập,</text>
+  <text class="t-sub" x="50" y="445">đổi mật khẩu</text>
+  <rect class="box-ok" x="396" y="388" width="164" height="68" rx="8"/>
+  <text class="t" x="410" y="412">attribute_noise/</text>
+  <text class="t-sub" x="410" y="430">7 loại lỗi theo ô, quy tắc</text>
+  <text class="t-sub" x="410" y="445">liên cột, tool tự động</text>
+  <rect class="box-ok" x="576" y="388" width="164" height="68" rx="8"/>
+  <text class="t" x="590" y="412">class_noise/</text>
+  <text class="t-sub" x="590" y="430">tìm nhãn sai: chuẩn bị,</text>
+  <text class="t-sub" x="590" y="445">2 thuật toán, bộ kết hợp</text>
+  <rect class="box-ok" x="756" y="388" width="164" height="68" rx="8"/>
+  <text class="t" x="770" y="412">converters/</text>
+  <text class="t-sub" x="770" y="430">đổi dấu phân cách,</text>
+  <text class="t-sub" x="770" y="445">CSV ⇄ JSON</text>
+
+  <line class="ln" x1="118" y1="472" x2="118" y2="516" marker-end="url(#a1)"/>
+  <text class="t-lab" x="128" y="498">tài khoản (lâu dài)</text>
+  <line class="ln" x1="298" y1="278" x2="298" y2="516" marker-end="url(#a1)"/>
+  <text class="t-lab" x="308" y="498">bảng đang xử lý, theo file_id</text>
+
+  <rect class="box-warn" x="36" y="516" width="164" height="50" rx="8"/>
+  <text class="t" x="50" y="538">spark_accounts.db</text>
+  <text class="t-sub" x="50" y="554">SQLite, 1 tệp, tự tạo</text>
+  <rect class="box-warn" x="216" y="516" width="524" height="50" rx="8"/>
+  <text class="t" x="230" y="538">RAM của Flask</text>
+  <text class="t-sub" x="230" y="554">UPLOADED_FILES · WORKING_FILES · HANDLING_HISTORY · tự xoá sau 60 phút không dùng</text>
+  <rect class="box" x="756" y="516" width="164" height="50" rx="8"/>
+  <text class="t" x="770" y="538">uploads/</text>
+  <text class="t-sub" x="770" y="554">tệp tạm, xoá ngay khi đọc</text>
+  <line class="ln-dash" x1="756" y1="541" x2="742" y2="541" marker-end="url(#a1)"/>
+</svg>
+</div>
+<figcaption>Bốn lớp từ trên xuống: giao diện, máy chủ <code>app.py</code>, bốn module lõi và nơi lưu dữ liệu. Chỉ tài khoản được lưu lâu dài, file người dùng chỉ sống trong RAM. Khoá luận: mục 3.4.1, Hình 3.9.</figcaption>
+</figure>
+
+<div class="legend">
+  <span><i class="acc"></i> giao diện và route</span>
+  <span><i class="ok"></i> logic thuần Python</span>
+  <span><i class="warn"></i> nơi lưu dữ liệu</span>
+</div>
+
+<!-- ================= HÌNH 2 ================= -->
+<h2 class="pb"><span class="step-no">Hình 2</span>Một tool nhỏ chạy thế nào (nhánh Attribute noise)</h2>
+<p class="sec-note">Tool Tự động (xoá trùng, cắt khoảng trắng, ô trống, sai định dạng) và tool Cần cấu hình (ngoài khoảng, giá trị bất thường, không nhất quán, quy tắc liên cột) cùng đi theo sáu bước này. Chỉ khác ở bước ③ và ④. Khoá luận: mục 3.5.</p>
+
+<figure>
+<div class="scroll-x">
+<svg viewBox="0 0 960 408" role="img" aria-label="Sáu bước của một tool: đầu vào, đọc cột, khai báo, phát hiện, xem và chọn cách xử lý, áp dụng; kết quả quay lại làm đầu vào cho tool kế tiếp">
+  <defs>
+    <marker id="a2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="arr-acc"/></marker>
+    <marker id="a2g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="arr-fill"/></marker>
+  </defs>
+  <rect class="box-acc" x="24" y="24" width="272" height="118" rx="8"/>
+  <text class="t-num" x="40" y="48">①</text><text class="t" x="62" y="48">Đầu vào</text>
+  <text class="t-sub" x="40" y="70">Chọn file CSV / Excel hoặc dán text.</text>
+  <text class="t-sub" x="40" y="86">Bảng nối tiếp: kết quả tool trước</text>
+  <text class="t-sub" x="40" y="102">thành đầu vào tool sau.</text>
+  <text class="t-mono" x="40" y="128">workspace.js</text>
+
+  <rect class="box-acc" x="344" y="24" width="272" height="118" rx="8"/>
+  <text class="t-num" x="360" y="48">②</text><text class="t" x="382" y="48">Đọc cột</text>
+  <text class="t-sub" x="360" y="70">/noise-tools/inspect trả tên cột,</text>
+  <text class="t-sub" x="360" y="86">kiểu đoán từ giá trị thật, 100 dòng đầu,</text>
+  <text class="t-sub" x="360" y="102">giá trị hay gặp của cột Nhóm.</text>
+  <text class="t-mono" x="360" y="128">pipeline.guess_column_dtype</text>
+
+  <rect class="box-acc" x="664" y="24" width="272" height="118" rx="8"/>
+  <text class="t-num" x="680" y="48">③</text><text class="t" x="702" y="48">Khai báo</text>
+  <text class="t-sub" x="680" y="70">Tự động: không phải khai gì.</text>
+  <text class="t-sub" x="680" y="86">Cần cấu hình: chọn cột + tham số,</text>
+  <text class="t-sub" x="680" y="102">hoặc viết biểu thức / chọn cột A → B.</text>
+  <text class="t-mono" x="680" y="128">workspace.js (CF_MULTI)</text>
+
+  <line class="ln-acc" x1="296" y1="83" x2="344" y2="83" marker-end="url(#a2)"/>
+  <line class="ln-acc" x1="616" y1="83" x2="664" y2="83" marker-end="url(#a2)"/>
+  <path class="ln-acc" d="M800 142 V187 H160 V232" marker-end="url(#a2)"/>
+
+  <rect class="box-ok" x="24" y="232" width="272" height="118" rx="8"/>
+  <text class="t-num" x="40" y="256">④</text><text class="t" x="62" y="256">Phát hiện</text>
+  <text class="t-sub" x="40" y="278">POST /noise-tools/configured</text>
+  <text class="t-sub" x="40" y="294">mode = detect, hoặc route riêng của</text>
+  <text class="t-sub" x="40" y="310">tool Tự động. Chỉ đọc, không đổi dữ liệu.</text>
+  <text class="t-mono" x="40" y="336">detectors · expression_rules · quick_tools</text>
+
+  <rect class="box-acc" x="344" y="232" width="272" height="118" rx="8"/>
+  <text class="t-num" x="360" y="256">⑤</text><text class="t" x="382" y="256">Xem và chọn cách xử lý</text>
+  <text class="t-sub" x="360" y="278">Bảng tô ô lỗi, mỗi cột một cách xử lý.</text>
+  <text class="t-sub" x="360" y="294">Báo "sẽ xoá N dòng"; chạy thử (dry_run)</text>
+  <text class="t-sub" x="360" y="310">rồi hộp xác nhận trước khi xoá thật.</text>
+  <text class="t-mono" x="360" y="336">workspace.js</text>
+
+  <rect class="box-ok" x="664" y="232" width="272" height="118" rx="8"/>
+  <text class="t-num" x="680" y="256">⑥</text><text class="t" x="702" y="256">Áp dụng</text>
+  <text class="t-sub" x="680" y="278">mode = apply trả CSV mới.</text>
+  <text class="t-sub" x="680" y="294">Dòng bị xoá = hợp các cột đã chọn xoá;</text>
+  <text class="t-sub" x="680" y="310">kết quả tải về hoặc đi tiếp.</text>
+  <text class="t-mono" x="680" y="336">attribute_handling · quick_tools</text>
+
+  <line class="ln-acc" x1="296" y1="291" x2="344" y2="291" marker-end="url(#a2)"/>
+  <line class="ln-acc" x1="616" y1="291" x2="664" y2="291" marker-end="url(#a2)"/>
+  <line class="ln-dash" x1="800" y1="372" x2="160" y2="372" marker-end="url(#a2g)"/>
+  <text class="t-lab" x="160" y="396">↺ kết quả thành đầu vào của tool kế tiếp (Hoàn tác 5 bước gần nhất)</text>
+</svg>
+</div>
+<figcaption>Hai nhịp Phát hiện rồi Áp dụng. Nút Áp dụng bị khoá nếu cấu hình đã đổi sau lần Phát hiện cuối, để không áp dụng cấu hình cũ lên dữ liệu mới. Khoá luận: 3.5.1 (ba nhóm), 3.5.5 (xử lý an toàn), Hình 3.7.</figcaption>
+</figure>
+
+<!-- ================= HÌNH 3 ================= -->
+<h2 class="pb"><span class="step-no">Hình 3</span>Tìm nhãn sai chạy thế nào (nhánh Class noise)</h2>
+<p class="sec-note">Giao diện chỉ còn một nút "Phát hiện nhãn sai". Phía sau, <code>method = "combined"</code> chạy cả hai thuật toán rồi gộp thành một danh sách. Khoá luận: 2.4 (lý thuyết), 3.6 (thiết kế), Hình 3.4 và 3.8.</p>
+
+<figure>
+<div class="scroll-x">
+<svg viewBox="0 0 960 835" role="img" aria-label="Bảy bước: tải file, chọn nhãn và cột số, bước chuẩn bị chung gồm sáu việc, hai thuật toán chạy song song là Confident Learning và Mutual k-NN, bộ kết hợp gộp hạng và chọn K, trả kết quả, rồi xem và xử lý">
+  <defs>
+    <marker id="a3" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="arr-acc"/></marker>
+  </defs>
+  <rect class="box-acc" x="300" y="14" width="360" height="58" rx="8"/>
+  <text class="t-num" x="316" y="38">①</text><text class="t" x="338" y="38">Tải file</text>
+  <text class="t-sub" x="316" y="57">/api/upload · load_data() · tệp tạm xoá, bảng vào RAM</text>
+  <line class="ln-acc" x1="480" y1="72" x2="480" y2="100" marker-end="url(#a3)"/>
+
+  <rect class="box-acc" x="300" y="100" width="360" height="58" rx="8"/>
+  <text class="t-num" x="316" y="124">②</text><text class="t" x="338" y="124">Chọn cột nhãn và cột số làm đặc trưng</text>
+  <text class="t-sub" x="316" y="143">workspace-flow.js · cột chữ bị khoá (chưa hỗ trợ)</text>
+  <line class="ln-acc" x1="480" y1="158" x2="480" y2="186" marker-end="url(#a3)"/>
+
+  <rect class="box-ok" x="120" y="186" width="720" height="150" rx="10"/>
+  <text class="t-num" x="136" y="210">③</text><text class="t" x="158" y="210">Bước chuẩn bị chung · preprocess.py (mục 2.4.1, 3.6.1)</text>
+  <rect class="chip" x="136" y="224" width="208" height="46" rx="6"/>
+  <text class="t-sub" x="148" y="244">1 · chuẩn hoá nhãn,</text><text class="t-sub" x="148" y="259">bỏ dòng nhãn trống</text>
+  <rect class="chip" x="376" y="224" width="208" height="46" rx="6"/>
+  <text class="t-sub" x="388" y="244">2 · bỏ cột hằng, định danh,</text><text class="t-sub" x="388" y="259">gần toàn trống, cột chữ</text>
+  <rect class="chip" x="616" y="224" width="208" height="46" rx="6"/>
+  <text class="t-sub" x="628" y="244">3 · lọc tương quan</text><text class="t-sub" x="628" y="259">|r| ≥ 0,8 giữa cột với cột</text>
+  <rect class="chip" x="136" y="282" width="208" height="46" rx="6"/>
+  <text class="t-sub" x="148" y="302">4 · Boruta: bỏ cột không</text><text class="t-sub" x="148" y="317">hơn cột ngẫu nhiên (boruta.py)</text>
+  <rect class="chip" x="376" y="282" width="208" height="46" rx="6"/>
+  <text class="t-sub" x="388" y="302">5 · bỏ dòng còn ô trống</text><text class="t-sub" x="388" y="317">ở các cột đã giữ</text>
+  <rect class="chip" x="616" y="282" width="208" height="46" rx="6"/>
+  <text class="t-sub" x="628" y="302">6 · gộp dòng trùng đặc trưng,</text><text class="t-sub" x="628" y="317">báo nhóm dòng mâu thuẫn</text>
+
+  <path class="ln-acc" d="M480 336 V354 H280 V372" marker-end="url(#a3)"/>
+  <path class="ln-acc" d="M480 336 V354 H680 V372" marker-end="url(#a3)"/>
+
+  <rect class="box-acc" x="100" y="372" width="360" height="112" rx="8"/>
+  <text class="t-num" x="116" y="396">④</text><text class="t" x="138" y="396">Confident Learning (mục 2.4.3)</text>
+  <text class="t-sub" x="116" y="418">Random Forest 100 cây, 5-fold, xác suất out-of-fold.</text>
+  <text class="t-sub" x="116" y="434">Dùng giá trị nguyên (không cap, không log).</text>
+  <text class="t-sub" x="116" y="450">Điểm nghi = 1 − xác suất của nhãn đang ghi.</text>
+  <text class="t-mono" x="116" y="472">confident_learning.py</text>
+
+  <rect class="box-acc" x="500" y="372" width="360" height="112" rx="8"/>
+  <text class="t-num" x="516" y="396">④</text><text class="t" x="538" y="396">Mutual k-NN (mục 2.4.2)</text>
+  <text class="t-sub" x="516" y="418">Cap IQR + log, z-score, k = 5, láng giềng lẫn nhau.</text>
+  <text class="t-sub" x="516" y="434">Không train mô hình nào.</text>
+  <text class="t-sub" x="516" y="450">Điểm nghi = tỉ lệ láng giềng khác nhãn.</text>
+  <text class="t-mono" x="516" y="472">distance_based.py · feature_selection.py</text>
+
+  <path class="ln-acc" d="M280 484 V504 H480 V520" marker-end="url(#a3)"/>
+  <path class="ln-acc" d="M680 484 V504 H480 V520" marker-end="url(#a3)"/>
+
+  <rect class="box-warn" x="180" y="520" width="600" height="112" rx="8"/>
+  <text class="t-num" x="196" y="544">⑤</text><text class="t" x="218" y="544">Bộ kết hợp · combined.py (mục 2.4.4, 3.6.2)</text>
+  <text class="t-sub" x="196" y="566">Đổi điểm mỗi phương pháp thành hạng phần trăm. Cổng chất lượng: nếu mức vượt mốc ≤ 0 thì bỏ</text>
+  <text class="t-sub" x="196" y="582">Confident Learning, k-NN luôn giữ. α = 0 (trọng số bằng nhau), điểm = trung bình hạng.</text>
+  <text class="t-sub" x="196" y="598">K = số dòng Confident Learning tự gắn cờ; lấy K dòng điểm cao nhất, kèm nhãn gợi ý.</text>
+  <text class="t-mono" x="196" y="620">merge_scores_and_select_k()</text>
+  <line class="ln-acc" x1="480" y1="632" x2="480" y2="656" marker-end="url(#a3)"/>
+
+  <rect class="box-ok" x="240" y="656" width="480" height="70" rx="8"/>
+  <text class="t-num" x="256" y="680">⑥</text><text class="t" x="278" y="680">Trả kết quả · web_adapter.py (mục 3.6.3)</text>
+  <text class="t-sub" x="256" y="700">Mở lại nhóm dòng trùng đã gộp, nhận xét theo mức vượt mốc,</text>
+  <text class="t-sub" x="256" y="715">danh sách riêng từng phương pháp cho mục "Xem thêm".</text>
+  <line class="ln-acc" x1="480" y1="726" x2="480" y2="750" marker-end="url(#a3)"/>
+
+  <rect class="box-acc" x="240" y="750" width="480" height="72" rx="8"/>
+  <text class="t-num" x="256" y="774">⑦</text><text class="t" x="278" y="774">Xem và xử lý · workspace-flow.js (mục 3.6.4)</text>
+  <text class="t-sub" x="256" y="794">Giữ / xoá / đổi nhãn từng dòng hoặc hàng loạt; chạy thử rồi xác nhận.</text>
+  <text class="t-sub" x="256" y="809">/class-noise/apply · undo · reset, xuất file qua /export-working.</text>
+</svg>
+</div>
+<figcaption>Bước ③ chạy trước mọi thuật toán. Hai thuật toán ④ đọc cùng bảng đã chuẩn bị nhưng chuẩn bị đặc trưng khác nhau: cây quyết định không cần cap/log, còn khoảng cách thì cần. Ở bước Kết quả, giao diện có ba thẻ: số dòng dùng được, số cột có ích trên số cột đã chọn, số dòng nghi sai nhãn (Hình 4.3).</figcaption>
+</figure>
+
+<!-- ================= BẢNG TỆP ================= -->
+<h2 class="pb"><span class="step-no">Hình 4</span>Từng tệp: nằm đâu, làm gì, ứng với mục nào của khoá luận</h2>
+<div class="callout"><strong>Cột "Khoá luận"</strong> ghi số mục, bảng, hình trong bản khoá luận đã nộp. Bảng PL.1 ở Phụ lục B là bản tóm tắt chính thức của cấu trúc này.</div>
+
+<div class="group">
+  <div class="group-head"><span class="path">/ (thư mục gốc)</span><span class="what">cổng vào và các tệp phục vụ chạy</span></div>
+  <div class="tbl-scroll"><table>
+    <thead><tr><th>Tệp</th><th style="text-align:right">Dòng</th><th>Làm gì</th><th>Khoá luận</th></tr></thead>
+    <tbody>
+      <tr><td class="f">app.py</td><td class="n">2.185</td><td>Máy chủ Flask. 25 route; phục vụ luôn giao diện (cùng origin để cookie đăng nhập hoạt động); kiểm quyền sở hữu <code>file_id</code>; giữ bảng đang xử lý trong RAM, lịch sử hoàn tác, tự xoá dữ liệu cũ sau 60 phút không dùng. Không chứa logic phát hiện, chỉ gọi hàm ở các module lõi.</td><td class="th"><span class="tag tag-ch">3.4.1 kiến trúc</span><span class="tag tag-ch">3.4.2 API, Bảng 3.4</span><span class="tag tag-ch">3.4.3 dữ liệu, Bảng 3.5</span></td></tr>
+      <tr><td class="f">README.md</td><td class="n">83</td><td>Mô tả dự án, cài đặt và chạy, biến môi trường (<code>SPARK_SECRET_KEY</code>, <code>SPARK_FILE_TTL_MINUTES</code>, <code>SPARK_DEBUG</code>), cấu trúc thư mục, lệnh chạy lại thực nghiệm và test.</td><td class="th"><span class="tag tag-ch">Phụ lục A</span></td></tr>
+      <tr><td class="f">requirements.txt</td><td class="n">—</td><td>Danh sách thư viện (Flask, pandas, scikit-learn, scipy…).</td><td class="th"><span class="tag tag-ch">Phụ lục A</span><span class="tag tag-ch">2.6</span></td></tr>
+      <tr><td class="f">CLAUDE.md</td><td class="n">—</td><td>Nhật ký thiết kế và quyết định của dự án. Không nằm trong bản mã nộp.</td><td class="th"><span class="tag tag-mute">không nộp</span></td></tr>
+      <tr><td class="f">spark_accounts.db<br>.spark_secret_key<br>uploads/</td><td class="n">—</td><td>Tự sinh khi chạy, đã có trong <code>.gitignore</code>: SQLite tài khoản; khoá ký cookie đăng nhập; thư mục tệp tạm, file bị xoá ngay sau khi đọc.</td><td class="th"><span class="tag tag-ch">3.4.3</span><span class="tag tag-mute">không nộp</span></td></tr>
+    </tbody>
+  </table></div>
+</div>
+
+<div class="group">
+  <div class="group-head"><span class="path">accounts/</span><span class="what">tài khoản, lưu lâu dài bằng SQLite</span></div>
+  <div class="tbl-scroll"><table>
+    <thead><tr><th>Tệp</th><th style="text-align:right">Dòng</th><th>Làm gì</th><th>Khoá luận</th></tr></thead>
+    <tbody>
+      <tr><td class="f">db.py</td><td class="n">46</td><td>Mở kết nối SQLite, tạo bảng <code>users</code>. Dữ liệu duy nhất còn lại sau khi tắt máy chủ.</td><td class="th" rowspan="2"><span class="tag tag-ch">2.6.3 SQLite</span><span class="tag tag-ch">3.4.3</span><span class="tag tag-ch">3.7.1 đăng ký, đăng nhập</span></td></tr>
+      <tr><td class="f">service.py</td><td class="n">98</td><td>Đăng ký, đăng nhập, đổi mật khẩu. Băm mật khẩu bằng <code>werkzeug.security</code>. Báo lỗi đăng nhập chung một câu để không lộ tên nào đã tồn tại.</td></tr>
+    </tbody>
+  </table></div>
+</div>
+
+<div class="group">
+  <div class="group-head"><span class="path">converters/</span><span class="what">nhóm công cụ Chuyển đổi, tách khỏi phần làm sạch</span></div>
+  <div class="tbl-scroll"><table>
+    <thead><tr><th>Tệp</th><th style="text-align:right">Dòng</th><th>Làm gì</th><th>Khoá luận</th></tr></thead>
+    <tbody>
+      <tr><td class="f">transform.py</td><td class="n">252</td><td>Đổi dấu phân cách CSV, CSV → JSON, JSON → CSV. Dùng module <code>csv</code>/<code>json</code> chuẩn thay vì pandas để giữ nguyên từng giá trị (không biến "007" thành 7).</td><td class="th"><span class="tag tag-ch">3.5.1</span></td></tr>
+    </tbody>
+  </table></div>
+</div>
+
+<div class="group">
+  <div class="group-head"><span class="path">attribute_noise/</span><span class="what">lỗi theo từng ô và từng dòng, và cách xử lý</span></div>
+  <div class="tbl-scroll"><table>
+    <thead><tr><th>Tệp</th><th style="text-align:right">Dòng</th><th>Làm gì</th><th>Khoá luận</th></tr></thead>
+    <tbody>
+      <tr><td class="f">config.py</td><td class="n">214</td><td>Định nghĩa kiểu dữ liệu: <code>NoiseType</code> (loại lỗi), <code>ColumnDType</code> (kiểu cột), cấu hình theo cột, theo dòng và theo quy tắc liên cột.</td><td class="th"><span class="tag tag-ch">2.2.1</span><span class="tag tag-ch">3.5.2</span></td></tr>
+      <tr><td class="f">detectors.py</td><td class="n">260</td><td>Các hàm phát hiện: thiếu giá trị, sai định dạng, ngoài khoảng, ngoại lai (IQR / Z-score), không nhất quán, khoảng trắng thừa, dòng trùng. Công thức biên IQR / Z-score dùng chung cho phát hiện và xử lý.</td><td class="th"><span class="tag tag-ch">2.2.1</span><span class="tag tag-ch">2.2.2 IQR, Z-score</span><span class="tag tag-ch">3.5.2</span></td></tr>
+      <tr><td class="f">pipeline.py</td><td class="n">240</td><td><code>load_data()</code> đọc CSV/Excel với mọi cột là chuỗi (không để pandas tự đoán); <code>guess_column_dtype()</code> đoán kiểu cột từ giá trị thật; <code>detect_noise()</code> chạy các detector.</td><td class="th"><span class="tag tag-ch">3.5.2</span><span class="tag tag-ch">3.4.2</span></td></tr>
+      <tr><td class="f">attribute_handling.py</td><td class="n">385</td><td>Bảng quyết định "kiểu cột × loại lỗi → cách xử lý khả dụng" và <code>apply_handling()</code>: xoá dòng, điền trung bình / trung vị / KNN (tự viết) / giá trị phổ biến, kéo về biên, chuẩn hoá nhóm.</td><td class="th"><span class="tag tag-ch">2.2.4 kỹ thuật xử lý</span><span class="tag tag-ch">3.5.5</span></td></tr>
+      <tr><td class="f">cross_field_rules.py</td><td class="n">461</td><td>Quy tắc liên cột. Giao diện hiện chỉ dùng Phụ thuộc hàm: phát hiện nhóm mâu thuẫn A → B và <code>analyze_functional_dependency()</code> đoán ô nào sai (luật "đa số rõ ràng"). Các kiểu so sánh / công thức / nếu–thì cũ vẫn còn trong mã nhưng giao diện không dùng.</td><td class="th"><span class="tag tag-ch">2.2.3 phụ thuộc hàm</span><span class="tag tag-ch">3.5.4</span><span class="tag tag-ok">Hình 4.2</span></td></tr>
+      <tr><td class="f">expression_rules.py</td><td class="n">1.065</td><td>Ngôn ngữ biểu thức cho quy tắc liên cột: bộ tách từ + bộ phân tích tự viết (không dùng <code>eval</code>), logic ba giá trị đúng / sai / chưa biết, tính cả cột bằng pandas.</td><td class="th"><span class="tag tag-ch">2.2.3 biểu thức logic</span><span class="tag tag-ch">3.5.3</span></td></tr>
+      <tr><td class="f">quick_tools.py</td><td class="n">814</td><td>Logic nhóm tool Tự động: xoá dòng trùng, cắt khoảng trắng, xử lý ô trống theo từng cột, sai định dạng quét mọi cột. Dùng lại định nghĩa "ô thiếu" của <code>attribute_handling.py</code>.</td><td class="th"><span class="tag tag-ch">3.5.1 nhóm Tự động</span></td></tr>
+      <tr><td class="f">(kết quả)</td><td class="n"></td><td>Kết quả đo trên Beers và Hospital.</td><td class="th"><span class="tag tag-ok">4.3, Bảng 4.3–4.4</span></td></tr>
+    </tbody>
+  </table></div>
+</div>
+
+<div class="group">
+  <div class="group-head"><span class="path">class_noise/</span><span class="what">tìm nhãn bị gán sai — phần đóng góp chính</span></div>
+  <div class="tbl-scroll"><table>
+    <thead><tr><th>Tệp</th><th style="text-align:right">Dòng</th><th>Làm gì</th><th>Khoá luận</th></tr></thead>
+    <tbody>
+      <tr><td class="f">config.py</td><td class="n">47</td><td><code>ClassNoiseConfig</code>: cột nhãn, cột đặc trưng, số cây, số fold.</td><td class="th"><span class="tag tag-ch">3.6</span></td></tr>
+      <tr><td class="f">preprocess.py</td><td class="n">371</td><td>Bước chuẩn bị chung sáu việc (Hình 3 ③) và báo cáo cột nào bị bỏ vì luật gì. Chạy trước mọi thuật toán.</td><td class="th"><span class="tag tag-ch">2.4.1</span><span class="tag tag-ch">3.6.1, Bảng 3.8</span></td></tr>
+      <tr><td class="f">boruta.py</td><td class="n">66</td><td>Chọn cột bằng Boruta (Kursa &amp; Rudnicki 2010): so mỗi cột thật với bản xáo trộn của nó trong Random Forest, chỉ bỏ cột kết luận chắc chắn không có ích.</td><td class="th"><span class="tag tag-ch">2.4.1</span><span class="tag tag-ch">3.6.1</span></td></tr>
+      <tr><td class="f">feature_selection.py</td><td class="n">190</td><td>Lọc cột tương quan cao (|r| ≥ 0,8); <code>cap_outliers()</code> kéo giá trị cực đoan về biên IQR; <code>log_transform()</code>. Cap và log chỉ dùng cho Mutual k-NN.</td><td class="th"><span class="tag tag-ch">2.4.1</span><span class="tag tag-ch">3.6.1</span></td></tr>
+      <tr><td class="f">confident_learning.py</td><td class="n">386</td><td>Thuật toán 1 (Northcutt 2021): Random Forest + kiểm định chéo lấy xác suất ngoài fold, ngưỡng tự tin riêng từng lớp, so với nhãn ghi. Tính mức vượt mốc và các chỉ số chẩn đoán.</td><td class="th"><span class="tag tag-ch">2.4.3</span><span class="tag tag-ch">2.4.5 kiểm định chéo</span><span class="tag tag-ch">3.6.3 mức vượt mốc</span></td></tr>
+      <tr><td class="f">distance_based.py</td><td class="n">362</td><td>Thuật toán 2 (Liu &amp; Zhang 2012): láng giềng lẫn nhau, điểm = tỉ lệ láng giềng khác nhãn, độ phủ, chọn k.</td><td class="th"><span class="tag tag-ch">2.4.2</span><span class="tag tag-ch">3.6.2</span></td></tr>
+      <tr><td class="f">combined.py</td><td class="n">499</td><td>Bộ kết hợp: hạng phần trăm, cổng chất lượng theo mức vượt mốc, trọng số α, điểm kết hợp, chọn K, nhãn gợi ý bỏ phiếu có trọng số.</td><td class="th"><span class="tag tag-ch">2.4.4</span><span class="tag tag-ch">3.6.2</span></td></tr>
+      <tr><td class="f">web_adapter.py</td><td class="n">129</td><td>Hàm phụ cho route: đưa kết quả từ bảng đã rút gọn về lại đúng dòng của file gốc, nhận xét độ tin cậy theo mức vượt mốc, rút gọn báo cáo chuẩn bị.</td><td class="th"><span class="tag tag-ch">3.6.3</span></td></tr>
+      <tr><td class="f">(kết quả)</td><td class="n"></td><td>Kết quả đo trên Pendigits, Letter, Waveform-40.</td><td class="th"><span class="tag tag-ok">4.4, Bảng 4.5–4.7</span></td></tr>
+    </tbody>
+  </table></div>
+</div>
+
+<div class="group">
+  <div class="group-head"><span class="path">frontend/</span><span class="what">giao diện, HTML/CSS/JS thuần, không dùng framework</span></div>
+  <div class="tbl-scroll"><table>
+    <thead><tr><th>Tệp</th><th style="text-align:right">Dòng</th><th>Làm gì</th><th>Khoá luận</th></tr></thead>
+    <tbody>
+      <tr><td class="f">workspace.html</td><td class="n">1.652</td><td>Khung của giao diện Denoise: một trang, 9 khối đổi bằng <code>switchSection()</code> (trang chủ, hướng dẫn, bảo mật, riêng tư, Cần cấu hình, Tự động, Chuyển đổi, Nhãn sai, hồ sơ).</td><td class="th" rowspan="5"><span class="tag tag-ch">2.6.4</span><span class="tag tag-ch">3.7, Hình 3.10</span><span class="tag tag-ok">4.1.2, Hình 4.1–4.5</span></td></tr>
+      <tr><td class="f">workspace.js</td><td class="n">3.113</td><td>Trang chủ, đăng nhập, hồ sơ, ba nhóm tool dùng chung một bộ máy (bảng nối tiếp <code>state.pipe</code>, hoàn tác, khung nhiều cột <code>CF_MULTI</code>, ô biểu thức kiểm tra khi gõ).</td></tr>
+      <tr><td class="f">workspace-flow.js</td><td class="n">1.422</td><td>Nhánh Nhãn sai: tải file, chọn nhãn và cột, kết quả, xử lý (tiền tố <code>ch*</code>).</td></tr>
+      <tr><td class="f">workspace.css</td><td class="n">1.434</td><td>Kiểu riêng của giao diện Denoise.</td></tr>
+      <tr><td class="f">style.css</td><td class="n">617</td><td>Kiểu dùng chung (<code>.btn</code>, <code>.input</code>, bảng kết quả). Có từ giao diện cũ nhưng <code>workspace.html</code> vẫn nạp trước <code>workspace.css</code>, nên phải giữ.</td></tr>
+    </tbody>
+  </table></div>
+</div>
+
+<div class="group">
+  <div class="group-head"><span class="path">experiments/</span><span class="what">script chạy lại thực nghiệm của Chương 4</span></div>
+  <div class="tbl-scroll"><table>
+    <thead><tr><th>Tệp</th><th style="text-align:right">Dòng</th><th>Làm gì</th><th>Khoá luận</th></tr></thead>
+    <tbody>
+      <tr><td class="f">_common.py</td><td class="n">52</td><td>Phần dùng chung: đường dẫn, đọc dữ liệu, đổi nhãn có kiểm soát (mỗi lớp đổi đúng một tỉ lệ), chấm Precision / Recall / F1.</td><td class="th" rowspan="5"><span class="tag tag-ok">4.2 thiết lập</span><span class="tag tag-ok">Phụ lục D</span><span class="tag tag-ch">2.5 đánh giá</span></td></tr>
+      <tr><td class="f">attribute_beers.py<br>attribute_hospital.py</td><td class="n">42<br>51</td><td>Chạy các công cụ attribute qua đúng hàm mà route gọi, so từng ô với bản sạch của Beers và Hospital. Ra Bảng 4.3 và 4.4.</td></tr>
+      <tr><td class="f">class_noise_web.py</td><td class="n">59</td><td>Chạy đúng đường đi của web (upload rồi detect với method combined) trên 3 bộ × 6 mức nhiễu × 5 hạt giống, ghi từng lần vào <code>results/class_noise.jsonl</code>.</td></tr>
+      <tr><td class="f">class_noise_report.py</td><td class="n">49</td><td>Tổng hợp tệp kết quả thành Bảng 4.5 đến 4.7: trung bình theo mức nhiễu, thắng / hoà / thua, kiểm định Wilcoxon.</td></tr>
+      <tr><td class="f">README.md</td><td class="n">—</td><td>Bảng lệnh: chạy lệnh nào ra bảng nào, thời gian chạy, nguồn dữ liệu.</td></tr>
+    </tbody>
+  </table></div>
+</div>
+
+<div class="group">
+  <div class="group-head"><span class="path">tests/</span><span class="what">kiểm thử tự động, web không dùng tới</span></div>
+  <div class="tbl-scroll"><table>
+    <thead><tr><th>Tệp</th><th style="text-align:right">Dòng</th><th>Làm gì</th><th>Khoá luận</th></tr></thead>
+    <tbody>
+      <tr><td class="f">test_boruta.py</td><td class="n">214</td><td>46 kiểm tra: Boruta giữ đủ cột thật và bỏ cột rác, bước chuẩn bị, route phát hiện nhãn sai.</td><td class="th" rowspan="3"><span class="tag tag-ok">4.1.3, Bảng 4.2</span><span class="tag tag-ch">Phụ lục B, Bảng PL.1</span></td></tr>
+      <tr><td class="f">test_fd_majority.py</td><td class="n">193</td><td>30 kiểm tra: luật "đa số rõ ràng" của Phụ thuộc hàm, kế hoạch xử lý, hai cách sửa.</td></tr>
+      <tr><td class="f">test_purge.py</td><td class="n">132</td><td>21 kiểm tra: tự xoá dữ liệu cũ khỏi RAM sau 60 phút, tắt debug mặc định.</td></tr>
+    </tbody>
+  </table></div>
+</div>
+
+<div class="group">
+  <div class="group-head"><span class="path">data/benchmarks/</span><span class="what">dữ liệu dùng cho thực nghiệm (thư mục data/ chỉ còn thư mục này)</span></div>
+  <div class="tbl-scroll"><table>
+    <thead><tr><th>Tệp</th><th style="text-align:right">Dòng</th><th>Làm gì</th><th>Khoá luận</th></tr></thead>
+    <tbody>
+      <tr><td class="f">beers_dirty.csv, beers_clean.csv<br>hospital_dirty.csv, hospital_clean.csv<br>hospital_constraints.txt</td><td class="n">—</td><td>Bộ Attribute có bản chứa lỗi (<code>_dirty</code>) và bản sạch (<code>_clean</code>) để chấm từng ô; 15 ràng buộc của HoloClean (dùng 13 ràng buộc một cột xác định, gom thành 6 khai báo phụ thuộc hàm).</td><td class="th"><span class="tag tag-ch">2.5.2</span><span class="tag tag-ok">4.3</span><span class="tag tag-ch">Phụ lục C, Bảng PL.2</span></td></tr>
+      <tr><td class="f">pendigits.csv<br>letter.csv<br>waveform_40.csv</td><td class="n">—</td><td>Ba bộ Class noise của UCI (cột nhãn tên <code>target</code>), tải thẳng lên web được. Cấy nhiễu nhãn có kiểm soát để đo.</td><td class="th"><span class="tag tag-ch">2.5.2</span><span class="tag tag-ok">4.4</span><span class="tag tag-ch">Phụ lục C, Bảng PL.2</span></td></tr>
+    </tbody>
+  </table></div>
+</div>
+
+<!-- ================= TRA NGƯỢC ================= -->
+<h2 class="pb"><span class="step-no">Hình 5</span>Tra ngược: mục khoá luận → tệp mã nguồn</h2>
+<p class="sec-note">Dùng khi hội đồng hỏi "phần này code ở đâu": tìm số mục bên trái, mở tệp bên phải.</p>
+<div class="tbl-scroll"><table class="map" style="margin-top:14px">
+  <thead><tr><th>Mục</th><th>Nội dung</th><th>Mở tệp</th></tr></thead>
+  <tbody>
+    <tr><td class="f">2.2.1–2.2.2</td><td>Loại attribute noise, IQR và Z-score</td><td><code>attribute_noise/detectors.py</code>, <code>config.py</code></td></tr>
+    <tr><td class="f">2.2.3</td><td>Biểu thức logic và phụ thuộc hàm</td><td><code>attribute_noise/expression_rules.py</code>, <code>cross_field_rules.py</code></td></tr>
+    <tr><td class="f">2.2.4</td><td>Kỹ thuật xử lý</td><td><code>attribute_noise/attribute_handling.py</code></td></tr>
+    <tr><td class="f">2.4.1</td><td>Chuẩn bị cột đặc trưng (|r| ≥ 0,8, Boruta)</td><td><code>class_noise/preprocess.py</code>, <code>boruta.py</code>, <code>feature_selection.py</code></td></tr>
+    <tr><td class="f">2.4.2</td><td>Mutual k-NN</td><td><code>class_noise/distance_based.py</code></td></tr>
+    <tr><td class="f">2.4.3, 2.4.5</td><td>Confident Learning, kiểm định chéo ngoài fold</td><td><code>class_noise/confident_learning.py</code></td></tr>
+    <tr><td class="f">2.4.4</td><td>Gộp kết quả hai thuật toán, chọn K</td><td><code>class_noise/combined.py</code></td></tr>
+    <tr><td class="f">2.5</td><td>Precision, Recall, F1; dữ liệu có đáp án</td><td><code>experiments/_common.py</code>, <code>data/benchmarks/</code></td></tr>
+    <tr><td class="f">2.6</td><td>Python, Flask, SQLite, HTML/CSS/JS</td><td><code>requirements.txt</code>, <code>app.py</code>, <code>accounts/</code>, <code>frontend/</code></td></tr>
+    <tr><td class="f">3.4.1</td><td>Kiến trúc tổng thể (Hình 3.9)</td><td><code>app.py</code> + 4 module lõi</td></tr>
+    <tr><td class="f">3.4.2</td><td>Thiết kế API (Bảng 3.4)</td><td><code>app.py</code> (các <code>@app.route</code>)</td></tr>
+    <tr><td class="f">3.4.3</td><td>Dữ liệu, quyền sở hữu tệp, tự xoá 60 phút (Bảng 3.5)</td><td><code>app.py</code> (<code>UPLOADED_FILES</code>, <code>_purge_expired</code>), <code>accounts/db.py</code></td></tr>
+    <tr><td class="f">3.5.1</td><td>Ba nhóm Tự động, Cần cấu hình, Chuyển đổi</td><td><code>attribute_noise/quick_tools.py</code>, <code>converters/transform.py</code>, <code>frontend/workspace.js</code></td></tr>
+    <tr><td class="f">3.5.2</td><td>Bộ phát hiện theo cột, tự nhận kiểu</td><td><code>attribute_noise/detectors.py</code>, <code>pipeline.py</code></td></tr>
+    <tr><td class="f">3.5.3</td><td>Ngôn ngữ biểu thức</td><td><code>attribute_noise/expression_rules.py</code></td></tr>
+    <tr><td class="f">3.5.4</td><td>Phụ thuộc hàm, gợi ý ô sai</td><td><code>attribute_noise/cross_field_rules.py</code></td></tr>
+    <tr><td class="f">3.5.5</td><td>Xác nhận, nối tiếp, hoàn tác</td><td><code>attribute_handling.py</code>, <code>frontend/workspace.js</code></td></tr>
+    <tr><td class="f">3.6.1</td><td>Chuẩn bị dữ liệu và giảm cột (Bảng 3.8)</td><td><code>class_noise/preprocess.py</code>, <code>boruta.py</code></td></tr>
+    <tr><td class="f">3.6.2</td><td>Chạy hai thuật toán và gộp</td><td><code>class_noise/combined.py</code></td></tr>
+    <tr><td class="f">3.6.3</td><td>Kết quả trả về, mức vượt mốc (công thức 3.1)</td><td><code>class_noise/web_adapter.py</code>, <code>confident_learning.py</code></td></tr>
+    <tr><td class="f">3.6.4</td><td>Xử lý dòng nghi sai nhãn</td><td><code>app.py</code> (<code>/api/class-noise/apply</code>, <code>undo</code>, <code>reset</code>), <code>frontend/workspace-flow.js</code></td></tr>
+    <tr><td class="f">3.7</td><td>Thiết kế giao diện</td><td><code>frontend/workspace.html</code>, <code>workspace.js</code>, <code>workspace-flow.js</code></td></tr>
+    <tr><td class="f">4.1.3</td><td>Kiểm thử chức năng (Bảng 4.2)</td><td><code>tests/</code></td></tr>
+    <tr><td class="f">4.3</td><td>Kết quả attribute noise (Bảng 4.3–4.4)</td><td><code>experiments/attribute_beers.py</code>, <code>attribute_hospital.py</code></td></tr>
+    <tr><td class="f">4.4</td><td>Kết quả class noise (Bảng 4.5–4.7)</td><td><code>experiments/class_noise_web.py</code>, <code>class_noise_report.py</code></td></tr>
+    <tr><td class="f">Phụ lục A–D</td><td>Cài đặt, cấu trúc mã, dữ liệu, lệnh chạy lại</td><td><code>README.md</code>, <code>experiments/README.md</code></td></tr>
+  </tbody>
+</table></div>
+
+<h2>Điều cần để ý khi đối chiếu</h2>
+<ul class="plain">
+  <li>Giao diện cũ (<code>index.html</code>, <code>script.js</code>, <code>landing.html</code>, <code>landing.js</code>) và bộ Credit Card đã xoá ở commit <code>9bb875e</code>, trước khi nộp. <code>style.css</code> vẫn giữ vì giao diện Denoise dùng nó.</li>
+  <li>Ngày 30/11 (sau khi nộp) đã xoá phần Attribute 5 bước cũ: commit <code>cb86dc9</code> bỏ 6 route cũ (<code>/api/detect-noise</code>, <code>/api/apply-handling</code>, <code>/api/apply-handling-partial</code>, <code>/api/undo-handling</code>, <code>/api/reset-working</code>, <code>/api/working-data</code>) cùng hàm phụ và <code>get_flagged_rows()</code> trong <code>pipeline.py</code>; commit <code>bc17440</code> bỏ giao diện cũ trong <code>workspace-flow.js</code>, <code>workspace.html</code>, <code>workspace.css</code>. Tổng cộng bớt khoảng 2.400 dòng; 3 bộ test vẫn đạt 46 + 30 + 21.</li>
+  <li>Mục 3.4.2 của khoá luận (và bản mã nộp kèm, commit <code>9bb875e</code>) vẫn nhắc các route cũ này. Hội đồng hỏi thì trả lời: sau khi nộp đã dọn các API cũ không còn giao diện nào gọi; bản mã nộp kèm khoá luận vẫn còn chúng.</li>
+  <li><code>WORKING_FILES</code>, <code>HANDLING_HISTORY</code>, <code>CLEANED_FILES</code> vẫn giữ vì nhánh Nhãn sai và nút tải về dùng chung.</li>
+  <li>Các script thực nghiệm cũ (cấy nhiễu Credit Card, LightGBM, Ensemble…) đã xoá khỏi repo; số của chúng trong <code>CLAUDE.md</code> chỉ còn là lịch sử. Thực nghiệm hợp lệ là các script trong <code>experiments/</code>.</li>
+  <li>Thư mục <code>data/class_noise_scores_v2/</code> trên máy (khoảng 35 MB, thí nghiệm cũ đã huỷ) không nằm trong repo và không nộp.</li>
+</ul>
+
+</div>
+</body>
+</html>
