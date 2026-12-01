@@ -446,7 +446,7 @@
             <h2 class="tx-h2"><span>03</span>Tự động</h2>
             <p>Nhóm này không cần khai cột hay tham số. Chọn file, chỉnh vài tuỳ chọn, bấm <b>Chạy</b>.</p>
             <ul class="tx-list">
-              <li><b>Xoá dòng trùng:</b> để trống ô "Chỉ so theo các cột này" thì so cả dòng, hoặc gõ tên cột (vd <code>email</code>). Chọn giữ bản đầu tiên hay cuối cùng. Chạy xong bấm "Xem các dòng trùng" để kiểm tra.</li>
+              <li><b>Xoá dòng trùng:</b> để trống ô "Chỉ so theo các cột này" thì so cả dòng, hoặc gõ tên cột (vd <code>email</code>). Chọn giữ bản đầu tiên hay cuối cùng. Chạy xong, bảng Kết quả liệt kê các dòng trùng: "Giữ" hoặc "Xoá".</li>
               <li><b>Cắt khoảng trắng:</b> khoảng trắng đầu/cuối luôn được cắt. Tick thêm "Gộp khoảng trắng lặp lại" nếu cần. Bấm "Xem các ô đã sửa" để xem ô nào thay đổi.</li>
               <li><b>Ô trống:</b> bảng liệt kê các cột có ô trống. Mỗi cột chọn một cách: Giữ nguyên, Điền từ ô phía trên, Điền tay từng ô, Điền trung bình / trung vị / KNN (cột số), Điền giá trị phổ biến nhất (cột nhóm) hoặc Xoá cả dòng. Cột để "Giữ nguyên" không bị đụng tới.</li>
               <li><b>Sai định dạng:</b> Denoise đoán kiểu từng cột và hiện trong bảng "Kiểu dữ liệu từng cột", đoán sai thì chọn lại. Sau đó chọn "Chỉ báo", "Để trống ô sai" hoặc "Xoá cả dòng" rồi Chạy.</li>
@@ -1355,6 +1355,8 @@
               <div class="table-wrap" id="ft-result-table-wrap">
                 <table class="results-table" id="ft-result-table"></table>
               </div>
+              <!-- Chú thích dưới bảng kết quả: chỉ dùng khi kết quả là danh sách các dòng trùng (Xoá dòng trùng). -->
+              <p class="ft-table-note" id="ft-result-note" hidden></p>
             </div>
           </div>
 

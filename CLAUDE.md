@@ -2274,6 +2274,12 @@ KHÔNG còn là luồng người dùng thấy. Việc nợ chưa làm xem mục 
     - **`attribute_noise/detectors.py` = BẢN CHÚ THÍCH CỦA QUÂN (1/12/2026, commit riêng):** Quân tự chú thích từng hàm (`#HAM 1…7`, `#HAM PHU`), rút gọn vài docstring; đã kiểm bằng AST (bỏ chú thích + docstring) thì mã GIỐNG HỆT bản trước, 30 + 21 test đạt. Tương tự `config.py` ở mục 63: giữ nguyên bản của Quân, đừng "dọn" lại.
     - **Giới hạn / chưa làm:** dữ liệu rất lớn vẫn nằm trọn trong bộ nhớ trình duyệt (200.000 dòng × 8 cột ổn; vài triệu dòng chưa thử); bảng "Điền tay từng ô" vẫn tối đa 500 dòng mỗi cột; file Excel ở nhóm Tự động vẫn không xem trước được (như cũ); chưa có ô tìm kiếm / nhảy tới số dòng cụ thể (chỉ nhảy theo số trang).
 
+66. **1/12/2026 — Xoá dòng trùng: bỏ ô "Dòng trùng" ở khung 01, danh sách dòng trùng nằm thẳng trong bảng Kết quả (Quân yêu cầu) — ĐÃ XONG, ĐÃ TEST (chưa commit lúc ghi):**
+    - **Trước:** sau khi chạy, nút "Xem các dòng trùng" đổi khung 01 (Đầu vào) sang danh sách dòng trùng (cột "Kết quả" = Giữ / Xoá, dòng xoá gạch ngang); bảng Kết quả (khung 02) hiện toàn bộ dữ liệu sau xoá trùng.
+    - **Nay:** tool Xoá dòng trùng KHÔNG còn nút / ô xem danh sách ở khung 01. Bảng Kết quả CHỈ liệt kê các dòng thuộc nhóm trùng, cùng nhóm nằm cạnh nhau, giữ nguyên kiểu cũ (cột "Dòng" = số dòng gốc, cột "Kết quả" = GIỮ / XOÁ, dòng xoá gạch ngang); dòng không liên quan không hiện. Góc phải ghi "N dòng trùng · M dòng đã xoá · còn K dòng", dưới bảng 1 dòng chú thích. Nút «Tải xuống CSV», dải nối tiếp, Hoàn tác vẫn dùng file ĐẦY ĐỦ đã xoá trùng như cũ. Không có dòng trùng nào thì bảng Kết quả hiện đủ dữ liệu như thường.
+    - **Code:** `workspace.js`: `LIST_VIEW["remove-duplicates"].inResult = true` (bỏ `open`/`none`), nhánh trong `ft-run-btn` dùng `listData.rows` + `lv.tableOpts()` cho bảng Kết quả; `showResultTable(g, tag, rows, dims, tableOpts, note)` nhận thêm bảng tô dòng + chú thích; `renderListButton` không còn nút cho tool này (listView = null). `workspace.html`: thêm `#ft-result-note`, sửa câu hướng dẫn. 3 tool còn lại (Cắt khoảng trắng, Ô trống, Sai định dạng) giữ nguyên nút "Xem ..." ở khung 01. Backend không đổi.
+    - **Kiểm chứng:** Playwright (file 5.260 dòng có 30 dòng trùng): bảng Kết quả 30 dòng (29 XOÁ gạch ngang + 1 GIỮ), không có nút xem, tải xuống bật; file không trùng: bảng đủ 3 dòng, chú thích ẩn; Cắt khoảng trắng vẫn có nút "Xem các ô đã sửa"; không lỗi JS.
+
 ## Kế hoạch tiếp theo (chưa code) — THỨ TỰ đã thống nhất
 
 - [x] Tạo bộ dữ liệu lớn hơn để luyện lại 7 detector hiện có
