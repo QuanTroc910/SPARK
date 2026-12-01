@@ -1473,11 +1473,13 @@ $("ft-run-btn").addEventListener("click", async () => {
   const colCount = resultRows.length ? resultRows[0].length : 0;
   const lv = LIST_VIEW[tool];
   const listData = lv && data[lv.field];
-  if (lv && lv.inResult && listData && lv.count(listData) > 0) {
-    // Xoá dòng trùng: bảng Kết quả CHỈ liệt kê các dòng thuộc nhóm trùng (cột "Kết quả" = Giữ / Xoá, dòng xoá gạch ngang);
-    // dòng không liên quan thì không hiện. File tải xuống vẫn là toàn bộ dữ liệu đã xoá trùng.
-    showResultTable("ft", TOOL_TAB_LABEL[tool], listData.rows, `${lv.dims(listData)} · còn ${fmtCount(data.stats.final_row_count)} dòng`, lv.tableOpts(listData),
-      (listData.shown_count >= lv.totalRows(listData) ? "" : lv.truncated(listData)) + lv.note);
+  const dupView = lv && lv.inResult && listData && lv.count(listData) > 0 ? buildDuplicateFullView(data, listData) : null;
+  if (dupView) {
+    // Xoá dòng trùng: bảng Kết quả hiện ĐỦ mọi dòng của file gốc, đúng thứ tự, để so với đầu vào xem dòng nào bị đổi:
+    // cột "Kết quả" = Giữ (bản trùng được giữ) / Xoá (bản trùng đã bị xoá, gạch ngang) / trống (dòng không liên quan, giữ nguyên).
+    showResultTable("ft", TOOL_TAB_LABEL[tool], dupView.rows,
+      `${fmtCount(data.stats.original_row_count)} dòng · ${lv.dims(listData)} · còn ${fmtCount(data.stats.final_row_count)} dòng`,
+      { rowNumbers: dupView.rowNumbers, rowClasses: dupView.rowClasses }, lv.note);
   } else {
     // Không có dòng trùng nào (hoặc tool khác): hiện đủ dữ liệu kết quả như thường.
     showResultTable("ft", TOOL_TAB_LABEL[tool], resultRows, tableDims(data.stats.final_row_count, colCount));
@@ -1501,6 +1503,35 @@ $("ft-run-btn").addEventListener("click", async () => {
   renderContinuePanel("ft");
 });
 
+// Xoá dòng trùng: ghép bảng ĐỦ mọi dòng của file gốc (đúng thứ tự) từ 2 nguồn có sẵn -- file kết quả (các dòng còn lại, đủ dòng) và
+// danh sách dòng trùng (có cả các dòng đã xoá). Dòng gốc số N nằm trong danh sách trùng: "Xoá" thì lấy từ danh sách (không còn trong
+// file kết quả), "Giữ" thì lấy từ file kết quả; không nằm trong danh sách thì là dòng không liên quan (lấy từ file kết quả, cột "Kết quả" trống).
+// Trả null nếu 2 nguồn không khớp số dòng (vd danh sách bị cắt) -> nơi gọi rơi về bảng kết quả thường.
+function buildDuplicateFullView(data, d) {
+  const fin = resultRowsOf(data);
+  const total = data.stats.original_row_count;
+  if (!fin.length || d.shown_count < d.group_row_count) return null;
+  const at = new Map(d.row_numbers.map((num, i) => [num, i]));
+  const rows = [["Kết quả", ...fin[0]]];
+  const rowNumbers = [];
+  const rowClasses = [];
+  let next = 1; // dòng kế tiếp của file kết quả (fin[0] là tiêu đề)
+  for (let num = 1; num <= total; num++) {
+    const i = at.get(num);
+    if (i !== undefined && d.row_status[i] === "remove") {
+      rows.push(d.rows[1 + i]);
+      rowClasses.push("is-removed");
+    } else {
+      const r = fin[next++];
+      if (!r) return null;
+      rows.push([i !== undefined ? "Giữ" : "", ...r]);
+      rowClasses.push(i !== undefined ? "is-kept" : "");
+    }
+    rowNumbers.push(num);
+  }
+  if (next !== fin.length) return null;
+  return { rows, rowNumbers, rowClasses };
+}
 /* ----- Nút "Xem ..." ⇄ "Xem dữ liệu" (tool Xoá dòng trùng và Cắt khoảng trắng thừa, sau khi đã chạy) -----
    Bấm: khung 01 đổi từ đầu vào sang danh sách (dòng trùng / ô đã sửa), nút thành "Xem dữ liệu".
    Bấm lại: khung 01 về y hệt trước đó. Cấu hình riêng từng tool: */
@@ -1513,7 +1544,7 @@ const LIST_VIEW = {
     tag: "Dòng trùng",
     dims: (d) => `${d.group_row_count} dòng trùng · ${d.removed_row_count} dòng đã xoá`,
     truncated: (d) => `Hiện ${d.shown_count}/${d.group_row_count} dòng trùng đầu tiên. `,
-    note: 'Chỉ hiện các dòng trùng, cùng nhóm nằm cạnh nhau · "Giữ" = bản được giữ, "Xoá" = bản đã bị xoá. File tải xuống là toàn bộ dữ liệu đã xoá trùng.',
+    note: 'Dòng gạch ngang ("Xoá") = bản trùng đã bị xoá · "Giữ" = bản trùng được giữ · dòng còn lại không đổi. File tải xuống = các dòng không gạch ngang.',
     // Cột "Dòng" = số dòng GỐC, cột "Kết quả" = Giữ / Xoá; dòng bị xoá tô riêng (class is-removed).
     tableOpts: (d) => ({ rowNumbers: d.row_numbers, rowClasses: d.row_status.map((x) => (x === "remove" ? "is-removed" : "is-kept")) }),
   },
