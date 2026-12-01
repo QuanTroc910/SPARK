@@ -20,7 +20,7 @@ import json
 class ConversionError(Exception):
     """Lỗi nghiệp vụ convert (JSON sai cú pháp, không đoán được delimiter,
     file rỗng...) -- app.py bắt lỗi này để trả HTTP 400 kèm message rõ ràng,
-    cùng cách các module khác trong dự án làm (vd AccountError, FormulaError)."""
+    cùng cách các module khác trong dự án làm (vd AccountError, ExpressionError)."""
 
 
 # 4 delimiter phổ biến nhất của file CSV -- khớp đúng 4 lựa chọn trong

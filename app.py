@@ -39,13 +39,11 @@ from attribute_noise.attribute_handling import (
 from attribute_noise.config import (
     ColumnDType,
     ColumnNoiseConfig,
-    CompareOperator,
     CrossFieldRuleConfig,
     NoiseType,
     RuleType,
-    RuleValueType,
 )
-from attribute_noise.cross_field_rules import FormulaError, analyze_functional_dependency, describe_rule
+from attribute_noise.cross_field_rules import analyze_functional_dependency, describe_rule
 from attribute_noise.expression_rules import ExpressionError, column_value_counts, evaluate_conditional, evaluate_expression
 from attribute_noise.detectors import INTEGER_RE, detect_outlier, iqr_degenerate_info
 from attribute_noise.pipeline import (
@@ -584,29 +582,17 @@ def _config_from_json(item: dict) -> ColumnNoiseConfig:
 def _cross_field_rule_from_json(item: dict) -> CrossFieldRuleConfig:
     """Convert 1 object JSON rule liên cột (frontend gửi lên) thành
     CrossFieldRuleConfig -- vai trò giống _config_from_json() ở trên, nhưng
-    cho rule liên cột (compare/conditional/formula/functional_dependency).
+    cho rule liên cột (expression / if_then / functional_dependency).
 
-    Frontend chỉ gửi các field ỨNG VỚI rule_type đang chọn (vd rule "compare"
-    thì không gửi if_column/then_column...), nên mọi field ở đây dùng
+    Frontend chỉ gửi các field ỨNG VỚI rule_type đang chọn (vd rule "expression"
+    thì không gửi if_expression/then_expression...), nên mọi field ở đây dùng
     .get(...) với default None/giá trị mặc định -- không bắt buộc phải có đủ.
+    rule_type không hợp lệ (kể cả 3 kiểu cũ compare/conditional/formula đã xoá) -> RuleType() báo ValueError -> các route trả HTTP 400.
     """
     return CrossFieldRuleConfig(
         rule_type=RuleType(item["rule_type"]),
         label=item.get("label"),
         date_format=item.get("date_format"),
-        column_a=item.get("column_a"),
-        operator=CompareOperator(item["operator"]) if item.get("operator") else None,
-        column_b=item.get("column_b"),
-        value_type=RuleValueType(item.get("value_type", "number")),
-        if_column=item.get("if_column"),
-        if_operator=CompareOperator(item["if_operator"]) if item.get("if_operator") else None,
-        if_value=item.get("if_value"),
-        if_value_type=RuleValueType(item.get("if_value_type", "text")),
-        then_column=item.get("then_column"),
-        then_operator=CompareOperator(item["then_operator"]) if item.get("then_operator") else None,
-        then_value=item.get("then_value"),
-        then_value_type=RuleValueType(item.get("then_value_type", "text")),
-        formula=item.get("formula"),
         # FE gửi null/"" khi người dùng để trống ô sai số -> dùng mặc định 0.01 (trước đây null làm hỏng phép so sánh)
         tolerance=0.01 if item.get("tolerance") in (None, "") else float(item["tolerance"]),
         expression=item.get("expression"),
@@ -2155,7 +2141,7 @@ def noise_tool_configured():
             stats["unresolved_groups"] = int(unresolved_groups)
     except (QuickToolError, ExpressionError) as exc:  # ExpressionError đã có câu tiếng Việt chỉ rõ chỗ sai nên không thêm tiền tố
         return jsonify({"error": str(exc)}), 400
-    except (FormulaError, ValueError, KeyError, TypeError, re.error) as exc:
+    except (ValueError, KeyError, TypeError, re.error) as exc:
         return jsonify({"error": f"Cấu hình không hợp lệ: {exc}"}), 400
     except Exception as exc:
         return jsonify({"error": f"Không đọc/xử lý được file: {exc}"}), 400

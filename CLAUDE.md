@@ -26,12 +26,11 @@ KHÔNG còn là luồng người dùng thấy. Việc nợ chưa làm xem mục 
   - `detectors.py` — 7 hàm detect: `missing_value`, `format_noise`,
     `out_of_range`, `outlier`, `inconsistent_category`, `whitespace_noise`,
     `duplicate_row` + registry `DETECTORS`.
-  - `cross_field_rules.py` — 4 hàm detect RULE LIÊN CỘT (mục 7 dưới đây):
-    `detect_compare_rule`, `detect_conditional_rule`, `detect_formula_rule`,
-    `detect_functional_dependency_rule` + registry `CROSS_FIELD_RULE_DETECTORS`
-    + `describe_rule()`. Formula dùng "máy diễn giải" `ast` tự viết tay
-    (whitelist theo NODE TYPE: chỉ +,-,*,/, số, tên cột) -- KHÔNG dùng
-    `eval()`/`exec()` (đã test kỹ, xem `FormulaError`). `describe_rule(cfg, df=None)`
+  - `cross_field_rules.py` — **[30/11/2026, mục 63: 3 hàm `detect_compare_rule` / `detect_conditional_rule` / `detect_formula_rule` + `FormulaError` ĐÃ XOÁ; chỉ còn lại:]**
+    `detect_functional_dependency_rule` + `analyze_functional_dependency()` + registry `CROSS_FIELD_RULE_DETECTORS`
+    (3 kiểu: expression, if_then, functional_dependency; 2 kiểu đầu là hàm của `expression_rules.py`) + `describe_rule()`.
+    Bộ máy cũ dùng "máy diễn giải" `ast` tự viết tay -- không còn; "Biểu thức" có bộ phân tích riêng, cũng KHÔNG dùng `eval()`/`exec()`.
+    `describe_rule(cfg, df=None)`
     nhận thêm `df` để rule biểu thức đổi tên cột người dùng gõ sang ĐÚNG tên cột thật.
   - `expression_rules.py` — **MỚI (mục 24): bộ máy "Biểu thức"** gộp rule So sánh + Công thức
     (`RuleType.EXPRESSION`, field `CrossFieldRuleConfig.expression`; dùng thêm `tolerance`,
@@ -494,8 +493,8 @@ KHÔNG còn là luồng người dùng thấy. Việc nợ chưa làm xem mục 
     `nan`/`inf`/`1_000`); `_checked_outlier_rules()` kiểm danh sách phương pháp (chỉ
     `iqr`/`zscore`, không trùng, ngưỡng số > 0). Rule liên cột (`cross-rule`) vẫn 1 rule
     mỗi lần, cách xử lý chỉ có xoá dòng vi phạm / giữ nguyên. Giao diện Denoise gửi
-    `rule_type` ∈ `expression` | `functional_dependency` (từ mục 28 giao diện Denoise không còn gửi `if_then`; compare/formula/conditional/if_then
-    vẫn được backend nhận cho giao diện cũ). Rule `expression` và `if_then` trả thêm `expression_info` (xem mục 24-25). NGOẠI LỆ Phụ thuộc hàm: `rule`
+    `rule_type` ∈ `expression` | `functional_dependency` (từ mục 28 giao diện Denoise không còn gửi `if_then`; backend còn nhận `if_then`;
+    compare/formula/conditional đã xoá 30/11/2026, mục 63 -- gửi lên thì nhận HTTP 400 "Cấu hình không hợp lệ"). Rule `expression` và `if_then` trả thêm `expression_info` (xem mục 24-25). NGOẠI LỆ Phụ thuộc hàm: `rule`
     nhận `dependent_columns` (danh sách) = 1 cột xác định → NHIỀU cột phụ thuộc;
     `_cross_rules_from_config()` tách thành từng rule A → Bi (dùng lại đúng hàm detect cũ, kiểm
     ĐỘC LẬP từng cột, báo lỗi 400 nếu cột không tồn tại / trùng cột xác định / chọn 2 lần), response
@@ -1581,8 +1580,8 @@ KHÔNG còn là luồng người dùng thấy. Việc nợ chưa làm xem mục 
       con trỏ, `exprRef()` tự bọc `[ ]` khi tên có dấu cách/ký tự lạ/trùng từ khoá), mẫu "so sánh hai cột"
       (cột A, toán tử, cột B) chèn thành `A op B`, ô "Khuôn ngày" (trống = tự nhận) + "Sai số khi so bằng
       số" (mặc định 0.01, như Công thức cũ). `state.cf.ruleType` / `state.cf.expr` giữ kiểu rule và nội dung
-      ô khi form dựng lại (đổi file, đổi kiểu rule) nên không phải gõ lại. Backend vẫn nhận compare/formula/
-      conditional cho giao diện cũ (`index.html` dùng `/api/detect-noise`, đã kiểm tra cả 4 loại + expression).
+      ô khi form dựng lại (đổi file, đổi kiểu rule) nên không phải gõ lại. [30/11/2026, mục 63: backend không còn nhận compare/formula/
+      conditional; giao diện cũ `index.html` + `/api/detect-noise` đã xoá từ mục 61-62.]
     - **Kiểm chứng (số liệu để trích):** 2.580 phép đối chiếu với So sánh/Công thức cũ trên dữ liệu ngẫu nhiên
       (số, ngày ISO, chữ, 9 công thức; 6 phép so sánh; có ô trống/rác) = 0 khác biệt (so bằng dùng sai số 0 khi
       đối chiếu So sánh vì So sánh cũ so bằng chính xác); 124 kiểm tra lõi (cú pháp, ưu tiên, bảng chân trị 3
@@ -2239,6 +2238,25 @@ KHÔNG còn là luồng người dùng thấy. Việc nợ chưa làm xem mục 
       duyệt web bằng Playwright (script ngoài repo): đăng ký → đăng xuất → đăng nhập, 4 công cụ «Tự động», 3 công cụ «Chuyển đổi», 4 công cụ «Cần cấu hình» (chạy thử, xoá dòng, hoàn tác), «Nhãn sai» đủ 4 bước (phát hiện → sửa nhãn / xoá / giữ → hoàn tác → về gốc → tải CSV): 66 kiểm tra, 0 hỏng, 0 lỗi console, 0 lỗi trang, 0 request trả ≥ 400, 0 request 404; so với cơ sở 121 mục (kiểm tra + câu báo trạng thái của từng bước) 0 mục khác nhau;
       kiểm tra bổ sung sau B (23 kiểm tra, 0 hỏng): không còn id nào của 4 khối đã xoá, 4 ô trên thanh bước, `window.DenoiseFlow` chỉ còn `currentStep` + `loadCsvText`, luồng «Tự động → nút Nhãn sai ở Xong · xử lý tiếp bằng» (chuyển dữ liệu, tải lên, phát hiện, xử lý, đóng hộp xác nhận khi rời bước, tải file mới khoá lại các bước sau).
       Lỗi gặp khi viết kịch bản kiểm thử (không phải lỗi của app): chuỗi nối tiếp giữa các tool làm tool sau dùng nhầm đầu ra của tool trước thay vì file vừa chọn → phải bấm «Tải file khác» trước (đúng cách người dùng thật làm).
+
+63. **30/11/2026 — Xoá 3 kiểu quy tắc liên cột cũ COMPARE / CONDITIONAL / FORMULA (Quân yêu cầu) — ĐÃ XONG, ĐÃ TEST (chưa commit/push lúc ghi; tag sao lưu CỤC BỘ `truoc-xoa-kieu-rule-cu`, KHÔNG push tag):**
+    - **Lý do:** 3 kiểu này chỉ phục vụ giao diện cũ `index.html` (đã xoá ở mục 61); "Biểu thức" (mục 24-25) làm được đủ cả ba (`A < B`, `a == b * c`, `A => B`). Grep toàn repo trước khi cắt: không còn `.js` / `.html` / test / experiment nào dùng.
+    - **`config.py` GIỮ NGUYÊN BẢN CỦA QUÂN (quyết định 1/12/2026):** Quân sửa tay chú thích `config.py` trên máy mình (rút gọn docstring, bỏ vài dòng chú thích) và muốn kéo code về thì tệp đó y nguyên, nên commit dùng đúng bản Quân dán.
+      Bản này VẪN CÒN `CompareOperator`, `RuleValueType`, `RuleType.COMPARE` / `CONDITIONAL` / `FORMULA` và 13 field của 3 kiểu cũ (chưa dọn như các tệp khác); không tệp nào còn dùng chúng.
+      Hệ quả: gửi `rule_type` = `compare` / `conditional` / `formula` thì `RuleType(...)` vẫn nhận, nhưng registry `CROSS_FIELD_RULE_DETECTORS` không còn hàm tương ứng nên báo `KeyError` -> HTTP 400 với câu hơi lạ `Cấu hình không hợp lệ: <RuleType.COMPARE: 'compare'>` (thay vì `'compare' is not a valid RuleType`).
+      Dọn nốt (xoá 2 enum, 3 giá trị `RuleType`, 13 field khỏi `config.py`) là việc CÒN LẠI nếu Quân muốn; hai bản cùng chạy giống hệt với mọi rule còn dùng (đã đối chiếu).
+    - **Đã xoá (ở các tệp khác; `config.py` xem dòng trên):** `config.py` bản dọn sạch từng bỏ enum `CompareOperator`, `RuleValueType`, thành viên `RuleType.COMPARE` / `CONDITIONAL` / `FORMULA` và các field `column_a`, `operator`, `column_b`, `value_type`, `if_column`, `if_operator`, `if_value`, `if_value_type`, `then_column`, `then_operator`, `then_value`, `then_value_type`, `formula`
+      (`RuleType` còn 3 giá trị: `functional_dependency`, `expression`, `if_then`; `tolerance`, `date_format`, `expression`, `if_expression`, `then_expression`, `determinant_column`, `dependent_column`, `label` GIỮ) -- bản đó KHÔNG được commit;
+      `cross_field_rules.py` (461 → 250 dòng): 3 hàm detect, `FormulaError`, `_extract_column_names`, `_safe_eval_node`, `_parse_formula`, `_eval_condition`, `_cast_series`, `_cast_literal`, `_parsed_numeric`, `_parsed_date`, `_COMPARE_FUNCS`, `_BIN_OPS`, `_COMPARE_NODE_OPS`, `import ast` / `import operator`;
+      `app.py`: import `CompareOperator` / `RuleValueType` / `FormulaError`, 12 dòng đọc field cũ trong `_cross_field_rule_from_json()`, `FormulaError` ở lệnh `except` của route `/api/noise-tools/configured`.
+    - **GIỮ (đúng 4 lưu ý của Quân):** `describe_rule()` (chỉ bỏ 3 nhánh cũ; Phụ thuộc hàm dùng ở app.py); `evaluate_conditional()` trong `expression_rules.py` (phép `=>` của Biểu thức; `expression_rules.py` KHÔNG sửa dòng nào); `_is_missing_text` của `attribute_handling.py` (và bản riêng cùng tên trong `cross_field_rules.py` mà Phụ thuộc hàm dùng).
+      Sửa chú thích: `accounts/service.py`, `converters/transform.py` (nhắc `FormulaError` → `ExpressionError`), `pipeline.py`, `frontend/workspace.js` (dòng ghi "backend vẫn giữ compare/formula/conditional").
+    - **Hệ quả:** gửi `rule_type` = `compare` / `conditional` / `formula` lên `/api/noise-tools/configured` giờ nhận HTTP 400 (với `config.py` của Quân: `Cấu hình không hợp lệ: <RuleType.COMPARE: 'compare'>`; trước đó chạy được: 10 / 33 / 8 dòng vi phạm trên `test_attribute_noise.csv`). Giao diện Denoise không gửi 3 kiểu này nên người dùng web không thấy khác gì.
+    - **Còn lại, KHÔNG sửa:** `expression_rules.py` còn vài chú thích nhắc "So sánh" / "Công thức cũ" (dòng 1, 59; nghĩa lịch sử, không ảnh hưởng chạy); các mục 7, 24, 25, 28 của file này vẫn mô tả 3 kiểu cũ như lịch sử.
+    - **Kiểm chứng (cùng bộ kiểm tra chạy 2 lần: trước và sau; từng số phải khớp):** 3 test `tests/test_boruta.py` 46, `test_fd_majority.py` 30, `test_purge.py` 21 đạt, 0 lỗi (đầu ra giống hệt trừ thời gian); `experiments/attribute_hospital.py` (hợp ba công cụ 404/509, Precision 94,4%) và `attribute_beers.py` giống hệt từng dòng; `class_noise_web.py` Pendigits 5% F1 0,8446298 giống hệt từng trường (trừ số giây);
+      duyệt web Playwright 66 kiểm tra, 0 hỏng, 0 lỗi console / trang, 0 request ≥ 400, 124 mục so với trước chỉ khác tên tài khoản ngẫu nhiên;
+      bộ thăm dò quy tắc liên cột (script ngoài repo, gọi route thật): Biểu thức (4 câu, gồm `=>` và 1 câu lỗi tên cột), `if_then`, Phụ thuộc hàm 1 cột và nhiều cột, apply (chạy thử xoá dòng, sửa về giá trị phổ biến), và `detect_noise()` trực tiếp = giống hệt từng trường; 3 kiểu cũ: 200 → 400 như dự kiến.
+    - **Kiểm chứng lại với `config.py` của Quân:** `import app` chạy; bộ thăm dò quy tắc liên cột giống hệt bản trước từng trường (Biểu thức, `if_then`, Phụ thuộc hàm, apply, `detect_noise()`), riêng 3 kiểu cũ trả 400 với câu báo ở trên; `tests/test_fd_majority.py` 30 đạt, `test_purge.py` 21 đạt, `test_boruta.py` 46 đạt.
 
 ## Kế hoạch tiếp theo (chưa code) — THỨ TỰ đã thống nhất
 

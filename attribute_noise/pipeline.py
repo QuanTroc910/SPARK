@@ -169,7 +169,7 @@ def detect_noise(
       người dùng trên UI cho từng cột.
     - duplicate_row_config: nếu khác None, sẽ chạy thêm bước kiểm tra trùng dòng
       trên toàn bộ DataFrame (không gắn với 1 cột cụ thể).
-    - cross_field_rules: danh sách rule liên cột (compare/conditional/formula/
+    - cross_field_rules: danh sách rule liên cột (expression/if_then/
       functional_dependency) do người dùng tự khai -- xem cross_field_rules.py
       và CLAUDE.md mục 7. LUÔN do người dùng khai, không có giá trị mặc định.
     """
@@ -213,7 +213,7 @@ def detect_noise(
 
     # --- Bước 3: kiểm tra rule liên cột (nếu người dùng có khai) ---
     # noise_type đặt tiền tố "rule:" để phân biệt rõ với 7 loại attribute
-    # noise ở trên (vd "rule:compare", "rule:functional_dependency") -- FE
+    # noise ở trên (vd "rule:expression", "rule:functional_dependency") -- FE
     # dựa vào tiền tố này để tô màu badge riêng cho nhóm rule liên cột.
     if cross_field_rules:
         for rule_cfg in cross_field_rules:

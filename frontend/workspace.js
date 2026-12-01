@@ -2115,7 +2115,7 @@ function cfDefaultDtype(column, allowed) {
   return allowed.includes(guessed) ? guessed : allowed[0];
 }
 // 2 kiểu rule liên cột trong giao diện Denoise. "Biểu thức" gộp So sánh + Công thức + Nếu–thì cũ (nếu–thì = toán tử kéo theo `=>`, có nút THÌ =>).
-// Backend vẫn giữ compare/formula/conditional/if_then cho giao diện cũ.
+// Backend còn nhận thêm rule_type if_then (cùng bộ máy với Biểu thức); 3 kiểu cũ compare/formula/conditional đã xoá (CLAUDE.md mục 63).
 const RULE_TYPES = [["expression", "Biểu thức"], ["functional_dependency", "Phụ thuộc hàm"]];
 function renderCfOptions() {
   const tool = state.cf.tool;

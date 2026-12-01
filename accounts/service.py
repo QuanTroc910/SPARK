@@ -23,7 +23,7 @@ MIN_PASSWORD_LENGTH = 6
 class AccountError(Exception):
     """Lỗi nghiệp vụ tài khoản (trùng tên đăng nhập, sai mật khẩu, mật khẩu
     quá ngắn...) -- app.py bắt lỗi này để trả HTTP 400 kèm message rõ ràng,
-    cùng cách các module khác trong dự án đã làm (vd FormulaError)."""
+    cùng cách các module khác trong dự án đã làm (vd ExpressionError, ConversionError)."""
 
 
 @dataclass

@@ -5,11 +5,8 @@ from typing import Optional
 
 class NoiseType(str, Enum):
     """Các loại attribute noise mà hệ thống hỗ trợ phát hiện.
-
     Mỗi giá trị enum tương ứng với 1 hàm detect riêng trong detectors.py
-    (xem DETECTORS registry ở cuối file đó để biết map noise_type -> hàm nào).
     """
-
     MISSING_VALUE = "missing_value"
     FORMAT_NOISE = "format_noise"
     OUT_OF_RANGE = "out_of_range"
@@ -25,7 +22,6 @@ class NoiseType(str, Enum):
 
 class ColumnDType(str, Enum):
     """Kiểu dữ liệu kỳ vọng của 1 cột, dùng để chọn cách kiểm tra format_noise."""
-
     INTEGER = "integer"
     FLOAT = "float"
     TEXT = "text"
@@ -33,12 +29,11 @@ class ColumnDType(str, Enum):
     PHONE = "phone"
     DATE = "date"
     CATEGORY = "category"
-
-
 # Các chuỗi được coi là "giá trị thiếu" sau khi đã strip() + lower().
 # Đây là danh sách mặc định, mỗi cột có thể override qua ColumnNoiseConfig.missing_placeholders
 # nếu file dữ liệu dùng ký hiệu khác (ví dụ "unknown", "chưa có"...).
 DEFAULT_MISSING_PLACEHOLDERS = ["", "n/a", "na", "null", "none", "?", "-", "--"]
+
 
 
 @dataclass
@@ -46,9 +41,6 @@ class ColumnNoiseConfig:
     """Cấu hình noise cho 1 cột — tương ứng đúng 1-1 với những gì người dùng
     chọn trên UI: chọn cột nào, kiểu dữ liệu gì, muốn check những loại noise nào,
     và tham số riêng cho từng loại noise đó (min/max, format ngày, v.v.).
-
-    Sau này khi có backend API, FE sẽ gửi lên 1 danh sách JSON có cấu trúc y hệt
-    các field bên dưới, và backend chỉ cần dựng lại thành list[ColumnNoiseConfig].
     """
 
     column: str
@@ -64,24 +56,23 @@ class ColumnNoiseConfig:
 
     # --- Tham số riêng cho INCONSISTENT_CATEGORY (và cũng dùng để check
     # FORMAT_NOISE/MISSING khi dtype = CATEGORY) ---
+
     valid_categories: Optional[list[str]] = None
     # Ngưỡng độ giống nhau (0.0 - 1.0) để coi 2 chuỗi là "cùng 1 category nhưng
-    # viết khác nhau" (vd "Sale" vs "Sales"). Càng gần 1.0 càng khắt khe.
+    # viết khác nhau  Càng gần 1.0 càng khắt khe.
     category_similarity_threshold: float = 0.85
 
     # --- Tham số riêng cho OUTLIER (chỉ áp dụng cột số) ---
-    # method: "iqr" (Interquartile Range) hoặc "zscore".
     outlier_method: str = "iqr"
     # threshold: hệ số nhân với IQR (thường dùng 1.5) hoặc số độ lệch chuẩn (zscore
     # thường dùng 3.0) để xác định biên trên/dưới của giá trị "bình thường".
     outlier_threshold: float = 1.5
     # Kiểm NHIỀU phương pháp CÙNG LÚC trên 1 cột (vd IQR + Z-score): danh sách (phương pháp, ngưỡng). Ô bị gắn cờ nếu bất thường
     # theo BẤT KỲ phương pháp nào (hợp); khi "kéo về biên" thì kéo về khoảng CHUNG của mọi phương pháp (giao). None = chỉ dùng đúng
-    # 1 cặp outlier_method / outlier_threshold ở trên (cách khai cũ, kết quả giữ nguyên) -- đọc qua get_outlier_rules().
     outlier_rules: Optional[list[tuple[str, float]]] = None
 
+
     # --- Tham số riêng cho WHITESPACE_NOISE ---
-    # Regex mô tả các ký tự KHÔNG được phép xuất hiện trong cột (vd r"[#@$%]").
     # Để None nếu không cần check ký tự đặc biệt, chỉ check khoảng trắng thừa.
     disallowed_chars_pattern: Optional[str] = None
 
@@ -101,16 +92,9 @@ class ColumnNoiseConfig:
 @dataclass
 class DuplicateRowConfig:
     """Cấu hình cho việc phát hiện dòng bị trùng lặp (duplicate_row).
-
-    subset_columns:
-        - None -> so sánh trùng trên TOÀN BỘ các cột (dòng phải giống hệt nhau
-          ở mọi cột mới bị coi là trùng).
-        - ["id"] -> chỉ so sánh trên các cột được liệt kê (vd chỉ cần trùng "id"
-          là bị coi là trùng, dù các cột khác có khác nhau -> bắt được cả
-          "contradictory instances" nói trong bài báo: cùng id nhưng dữ liệu khác).
     """
-
     subset_columns: Optional[list[str]] = None
+
 
 
 class RuleType(str, Enum):
@@ -158,11 +142,7 @@ class RuleValueType(str, Enum):
 
 @dataclass
 class CrossFieldRuleConfig:
-    """Cấu hình 1 rule liên cột do NGƯỜI DÙNG tự khai trên UI (không có giá
-    trị mặc định hợp lý nào cả -- xem docstring RuleType). `rule_type` quyết
-    định NHÓM field nào bên dưới được dùng thật; các field của những rule_type
-    khác cứ để None, không ảnh hưởng gì (giống cách ColumnNoiseConfig có nhiều
-    field tuỳ dtype/noise_type nhưng không phải cột nào cũng dùng hết).
+    """Cấu hình 1 rule liên cột do NGƯỜI DÙNG tự khai trên UI
 
     label: tên rule do người dùng đặt (tuỳ chọn) -- chỉ để hiển thị cho dễ
     nhận biết trong kết quả, không ảnh hưởng logic detect.
