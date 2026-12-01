@@ -1079,6 +1079,8 @@ document.querySelectorAll(".pipe-new-file-btn").forEach((btn) => {
     state.pipe.forceNewUpload = true;
     // Chuỗi nối tiếp dùng chung 3 nhóm nên file cũ phải bị quên ở CẢ 3 nhóm, không chỉ nhóm đang mở.
     Object.keys(TOOLSEC).forEach(forgetSelectedFile);
+    // Bảng Kết quả (khung 02) đang hiện là của file cũ: xoá luôn để khỏi lẫn với file sắp chọn.
+    Object.keys(TOOLSEC).forEach(resetResult);
     renderPipeStrips();
   });
 });
