@@ -63,6 +63,7 @@ from attribute_noise.quick_tools import (
     preview_blank_changes,
     preview_duplicate_rows,
     preview_format_errors,
+    format_error_cells,
     preview_trim_changes,
     quick_fix_format_noise,
     quick_trim_whitespace,
@@ -1583,34 +1584,68 @@ def noise_tool_blank_rows():
     return jsonify(data)
 
 
+def _format_column_types_from_request(df) -> dict:
+    """Kiểu từng cột người dùng đã xác nhận/sửa (field `column_types`, JSON {cột: {dtype, date_format}}); thiếu thì tự đoán."""
+    raw = request.form.get("column_types", "").strip()
+    if not raw:
+        return auto_column_types(df)
+    try:
+        column_types = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise QuickToolError(f"column_types không phải JSON hợp lệ: {exc}")
+    if not isinstance(column_types, dict):
+        raise QuickToolError("column_types phải là object {tên cột: {dtype, date_format}}")
+    return column_types
+
+
 @app.route("/api/noise-tools/format-noise", methods=["POST"])
 @login_required
 def noise_tool_format_noise():
     """Free Tool 5: Sai định dạng -- quét MỌI cột theo kiểu dữ liệu của từng cột. Field `column_types`
     (JSON {cột: {dtype, date_format}}) là kiểu người dùng đã xác nhận/sửa ở giao diện; thiếu field này
     thì backend tự đoán kiểu (auto_column_types). `action`: report (chỉ báo, mặc định) / clear_cell
-    (để trống ô sai) / remove_row (xoá dòng có ô sai) -- xem quick_tools.py."""
+    (để trống ô sai) / remove_row (xoá dòng có ô sai) / fix_manual (người dùng tự gõ giá trị đúng cho từng ô sai:
+    field `cell_values` = JSON [{row, column, value}]) -- xem quick_tools.py."""
     try:
         df = _read_df_for_noise_tool(request)
-        raw = request.form.get("column_types", "").strip()
-        if raw:
-            try:
-                column_types = json.loads(raw)
-            except json.JSONDecodeError as exc:
-                raise QuickToolError(f"column_types không phải JSON hợp lệ: {exc}")
-            if not isinstance(column_types, dict):
-                raise QuickToolError("column_types phải là object {tên cột: {dtype, date_format}}")
-        else:
-            column_types = auto_column_types(df)
+        column_types = _format_column_types_from_request(df)
         action = request.form.get("action", "report")
+        cell_values = None
+        if action == "fix_manual":
+            try:
+                cell_values = json.loads(request.form.get("cell_values", "") or "[]")
+            except json.JSONDecodeError as exc:
+                raise QuickToolError(f"cell_values không phải JSON hợp lệ: {exc}")
+            if not isinstance(cell_values, list):
+                raise QuickToolError("cell_values phải là danh sách {row, column, value}")
         mask = find_format_errors(df, column_types)
-        result_df, stats = quick_fix_format_noise(df, mask, action)
+        result_df, stats = quick_fix_format_noise(df, mask, action, cell_values=cell_values, column_types=column_types)
         format_preview = preview_format_errors(df, mask, limit=len(df))  # ĐỦ mọi dòng có ô sai
     except QuickToolError as exc:
         return jsonify({"error": str(exc)}), 400
     except Exception as exc:
         return jsonify({"error": f"Không đọc/xử lý được file: {exc}"}), 400
     return _noise_tool_response(result_df, stats, {"format_preview": format_preview})
+
+
+FORMAT_CELLS_LIMIT = 500  # số ô sai tối đa hiện trong bảng "Sửa tay từng ô" (phần còn lại không sửa tay được ở lượt này)
+
+
+@app.route("/api/noise-tools/format-cells", methods=["POST"])
+@login_required
+def noise_tool_format_cells():
+    """Danh sách TỪNG ô sai định dạng (theo kiểu cột đang chọn) cho bảng "Sửa tay từng ô". Chỉ đọc, không đổi / giữ gì.
+    Form như /format-noise (file | text + column_types); tối đa FORMAT_CELLS_LIMIT ô, `total_cells` là tổng thật."""
+    try:
+        df = _read_df_for_noise_tool(request)
+        column_types = _format_column_types_from_request(df)
+        mask = find_format_errors(df, column_types)
+        data = format_error_cells(df, mask, column_types, FORMAT_CELLS_LIMIT)
+    except QuickToolError as exc:
+        return jsonify({"error": str(exc)}), 400
+    except Exception as exc:
+        return jsonify({"error": f"Không đọc/xử lý được file: {exc}"}), 400
+    return jsonify(data)
 
 
 # ===========================================================================

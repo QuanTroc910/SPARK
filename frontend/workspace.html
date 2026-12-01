@@ -1304,13 +1304,17 @@
                 <button type="button" class="is-active" data-value="report">Chỉ báo, không sửa</button>
                 <button type="button" data-value="clear_cell">Để trống ô sai</button>
                 <button type="button" data-value="remove_row">Xoá cả dòng</button>
+                <button type="button" data-value="fix_manual">Sửa tay từng ô</button>
               </div>
               <select class="select" id="opt-format-action" hidden>
                 <option value="report">Chỉ báo, không sửa</option>
                 <option value="clear_cell">Để trống ô sai</option>
                 <option value="remove_row">Xoá cả dòng</option>
+                <option value="fix_manual">Sửa tay từng ô</option>
               </select>
             </div>
+            <!-- Bảng "Sửa tay từng ô": chỉ hiện khi chọn «Sửa tay từng ô». workspace.js dựng (renderFormatManual). -->
+            <div class="ft-coltypes ft-blank-manual" id="ft-format-manual" hidden></div>
             <p class="hint-note">"Để trống ô sai" rồi dùng tool "Ô trống" nếu muốn điền lại.</p>
           </div>
 

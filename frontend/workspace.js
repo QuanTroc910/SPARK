@@ -306,7 +306,10 @@ const state = {
         blankCols: null, blankInfo: null, blankState: "idle", blankError: "", blankSig: "", blankSeq: 0, blankPromise: null,
         // Bảng "Điền tay từng ô": blankEditing = tên cột đang mở bảng (null = đóng); blankRowsCache = {tên cột: {state, data}}
         // các dòng có ô trống backend trả về (đổi đầu vào thì làm mới cả object này); blankErrors = {tên cột: lỗi lần tải gần nhất}.
-        blankEditing: null, blankRowsCache: {}, blankErrors: {} },
+        blankEditing: null, blankRowsCache: {}, blankErrors: {},
+        // Sai định dạng · "Sửa tay từng ô": formatCells = {sig, state: loading|ready|error, data|error} (danh sách ô sai của đầu vào + kiểu cột hiện tại),
+        // formatEdits = {"dòng\u0001cột": giá trị gõ}.
+        formatCells: null, formatEdits: {} },
   cv: { tool: "delimiter", inputMode: "file", selectedFile: null, rawPreviewActive: false, filePreview: null, lastResult: null },
   // cf thêm: columns/guessed đọc từ /api/noise-tools/inspect, detect = kết quả nhịp "Phát hiện".
   cf: { tool: "out-of-range", inputMode: "file", selectedFile: null, rawPreviewActive: false, filePreview: null, columns: [], guessed: {}, detect: null,
@@ -1245,6 +1248,7 @@ function statusFromStats(stats) {
     if (stats.filled_cell_count > 0) parts.push(`đã điền ${stats.filled_cell_count} ô`);
     if (stats.unfilled_cell_count > 0) parts.push(`${stats.unfilled_cell_count} ô chưa điền được`);
   } else if (stats.cells_changed > 0) parts.push(`đã sửa ${stats.cells_changed} ô`);
+  if (stats.still_wrong_count > 0) parts.push(`còn ${stats.still_wrong_count} ô sai chưa sửa`); // Sai định dạng · Sửa tay từng ô
   // Tool Sai định dạng ở chế độ "chỉ báo" (không đổi gì): nói rõ đã tìm thấy bao nhiêu ô sai.
   if (stats.flagged_cell_count !== undefined && !stats.removed_row_count && !stats.cells_changed) {
     parts.push(stats.flagged_cell_count > 0 ? `tìm thấy ${stats.flagged_cell_count} ô sai định dạng` : "không thấy ô nào sai định dạng");
@@ -1463,7 +1467,13 @@ $("ft-run-btn").addEventListener("click", async () => {
     const cols = state.ft.colTypes;
     const badDate = (cols || []).find((c) => c.dtype === "date" && !String(c.dateFormat).includes("%"));
     if (badDate) return setError($(T.error), `Khuôn ngày của cột "${badDate.name}" phải có dạng %Y-%m-%d (có dấu %).`);
-    formData.append("action", $("opt-format-action").value);
+    const fmtAction = $("opt-format-action").value;
+    formData.append("action", fmtAction);
+    if (fmtAction === "fix_manual") {
+      const edits = formatEditsList();
+      if (!edits.length) return setError($(T.error), "Chưa gõ giá trị đúng cho ô nào. Gõ vào cột «Giá trị đúng» ở bảng «Sửa tay · các ô sai».");
+      formData.append("cell_values", JSON.stringify(edits));
+    }
     // Gửi kiểu từng cột người dùng đã xác nhận/sửa; không có bảng (đọc cột lỗi) thì backend tự đoán.
     if (cols) formData.append("column_types", JSON.stringify(Object.fromEntries(cols.map((c) => [c.name, { dtype: c.dtype, date_format: c.dtype === "date" ? c.dateFormat : "" }]))));
   }
@@ -1491,6 +1501,8 @@ $("ft-run-btn").addEventListener("click", async () => {
   recordPipeStep(TOOL_TAB_LABEL[tool], data.result_text, "csv", inp.label, fresh, inp.source);
   renderListButton();
   if (tool === "format-noise") {
+    state.ft.formatEdits = {}; // đầu vào đã chuyển sang kết quả bước này: giá trị gõ của lần trước không còn áp dụng
+    state.ft.formatCells = null;
     // Hiện số ô sai cạnh từng cột trong bảng kiểu dữ liệu. countsSig = chữ ký đầu vào SAU bước này (đầu vào
     // đã chuyển sang kết quả bước này) để lần đọc lại cột ngay sau đó không xoá mất số liệu vừa có.
     const src = ftInputSource();
@@ -1587,6 +1599,69 @@ function buildBlankFullView(data, d) {
   if (next !== fin.length) return null;
   return { rows, opts: { rowNumbers, rowClasses, cellClasses } };
 }
+// Sai định dạng: bảng ĐỦ mọi dòng của file gốc (đúng thứ tự), ô sai tô nền. Cách xử lý suy ra từ stats (không phải đọc lại ô chọn, vì
+// người dùng có thể đã đổi ô đó trong lúc chờ): có dòng bị xoá = "Xoá cả dòng" (dòng đó hiện gạch ngang, cột đầu "Kết quả" ghi Xoá);
+// có ô bị sửa = "Để trống ô sai" (ô sai ghi "trước → (trống)"); còn lại = "Chỉ báo" (ô sai giữ giá trị, chỉ tô nền).
+// Trả null nếu 2 nguồn không khớp (danh sách bị cắt, số dòng lệch) -> bảng kết quả thường.
+function buildFormatFullView(data, d) {
+  const fin = resultRowsOf(data);
+  const total = data.stats.original_row_count;
+  if (!fin.length || d.shown_count < d.flagged_row_count) return null;
+  const at = new Map(d.row_numbers.map((num, i) => [num, i]));
+  const flagClass = (i) => d.cell_flagged[i].map((f) => (f ? "is-flagged" : ""));
+  if (data.stats.manual_fixed_count !== undefined) {
+    // "Sửa tay từng ô": số dòng không đổi; ô đã sửa ghi "trước → sau", ô sai còn lại giữ giá trị và vẫn tô nền.
+    if (fin.length - 1 !== total) return null;
+    const rows = fin.map((r) => r.slice());
+    const cellClasses = Array.from({ length: total }, () => []);
+    for (const [num, i] of at) {
+      d.cell_flagged[i].forEach((f, c) => {
+        if (!f) return;
+        const before = d.rows[1 + i][c];
+        const after = fin[num][c];
+        if (after !== before) rows[num][c] = `${before} → ${after}`;
+        cellClasses[num - 1][c] = "is-flagged";
+      });
+    }
+    return { rows, opts: { cellClasses } };
+  }
+  if (data.stats.removed_row_count > 0) {
+    const rows = [["Kết quả", ...fin[0]]];
+    const rowNumbers = [];
+    const rowClasses = [];
+    const cellClasses = [];
+    let next = 1;
+    for (let num = 1; num <= total; num++) {
+      const i = at.get(num);
+      if (i !== undefined) {
+        rows.push(["Xoá", ...d.rows[1 + i]]);
+        rowClasses.push("is-removed");
+        cellClasses.push(["", ...flagClass(i)]);
+      } else {
+        const r = fin[next++];
+        if (!r) return null;
+        rows.push(["", ...r]);
+        rowClasses.push("");
+        cellClasses.push([]);
+      }
+      rowNumbers.push(num);
+    }
+    if (next !== fin.length) return null;
+    return { rows, opts: { rowNumbers, rowClasses, cellClasses } };
+  }
+  if (fin.length - 1 !== total) return null; // chỉ báo / để trống ô: số dòng không đổi
+  const clear = data.stats.cells_changed > 0;
+  const rows = fin.map((r) => r.slice());
+  const cellClasses = Array.from({ length: total }, () => []);
+  for (const [num, i] of at) {
+    d.cell_flagged[i].forEach((f, c) => {
+      if (!f) return;
+      if (clear) rows[num][c] = `${d.rows[1 + i][c]} → (trống)`;
+      cellClasses[num - 1][c] = "is-flagged";
+    });
+  }
+  return { rows, opts: { cellClasses } };
+}
 /* ----- Nút "Xem ..." ⇄ "Xem dữ liệu" (tool Xoá dòng trùng và Cắt khoảng trắng thừa, sau khi đã chạy) -----
    Bấm: khung 01 đổi từ đầu vào sang danh sách (dòng trùng / ô đã sửa), nút thành "Xem dữ liệu".
    Bấm lại: khung 01 về y hệt trước đó. Cấu hình riêng từng tool: */
@@ -1643,16 +1718,23 @@ const LIST_VIEW = {
   },
   "format-noise": {
     field: "format_preview",
-    open: "Xem các ô sai định dạng",
-    none: "Không có ô sai định dạng",
+    inResult: true,                    // danh sách nằm thẳng trong bảng Kết quả (khung 02), KHÔNG có nút "Xem ..." ở khung 01
     count: (d) => d.flagged_cell_count,
     totalRows: (d) => d.flagged_row_count,
     tag: "Ô sai định dạng",
     dims: (d) => `${d.flagged_cell_count} ô sai · ${d.flagged_row_count} dòng`,
     truncated: (d) => `Hiện ${d.shown_count}/${d.flagged_row_count} dòng có ô sai đầu tiên. `,
-    note: 'Ô tô nền = ô sai định dạng. Đoán sai kiểu cột thì sửa ở bảng bên dưới rồi chạy lại.',
+    note: 'Ô tô nền = ô sai định dạng · các dòng khác giữ nguyên. Đoán sai kiểu cột thì sửa ở bảng bên dưới rồi chạy lại.',
     // Ô sai tô nền (class is-flagged).
     tableOpts: (d) => ({ rowNumbers: d.row_numbers, cellClasses: d.cell_flagged.map((row) => row.map((c) => (c ? "is-flagged" : ""))) }),
+    resultDims: (data, d) => {
+      const n = fmtCount(data.stats.original_row_count);
+      if (data.stats.manual_fixed_count !== undefined) return `${n} dòng · ${data.stats.manual_fixed_count} ô đã sửa tay · còn ${data.stats.still_wrong_count} ô sai`;
+      if (data.stats.removed_row_count > 0) return `${n} dòng · ${d.flagged_row_count} dòng sai · ${data.stats.removed_row_count} dòng đã xoá · còn ${fmtCount(data.stats.final_row_count)} dòng`;
+      if (data.stats.cells_changed > 0) return `${n} dòng · ${d.flagged_cell_count} ô sai đã để trống`;
+      return `${n} dòng · ${d.flagged_cell_count} ô sai (chưa sửa)`;
+    },
+    fullView: (data, d) => buildFormatFullView(data, d),
   },
 };
 function clearListView() {
@@ -1766,6 +1848,86 @@ async function refreshFtColumnTypes() {
   })();
   await st.colPromise;
 }
+/* ----- Sai định dạng · "Sửa tay từng ô" -----
+   Chọn cách «Sửa tay từng ô» thì dưới ô chọn hiện bảng TỪNG Ô sai định dạng (theo đầu vào + kiểu cột đang chọn, lấy từ /api/noise-tools/format-cells):
+   dòng | cột | giá trị sai | ô gõ giá trị đúng. Ô nào để trống thì giữ nguyên (vẫn sai). Bấm Chạy: backend kiểm lại từng giá trị gõ theo
+   đúng khuôn của cột, sai thì báo rõ ô nào. Giá trị gõ nằm ở state.ft.formatEdits, gửi lên dạng [{row, column, value}]. Đổi đầu vào / kiểu cột thì
+   tải lại danh sách (giữ các giá trị gõ của ô vẫn còn sai). Chạy xong đầu vào đổi sang kết quả nên các giá trị gõ được xoá. */
+const formatEditKey = (row, col) => `${row}\u0001${col}`;
+function formatManualActive() {
+  return state.ft.tool === "format-noise" && $("opt-format-action").value === "fix_manual";
+}
+function formatEditsList() {
+  return Object.entries(state.ft.formatEdits)
+    .filter(([, v]) => String(v).trim())
+    .map(([k, v]) => { const [row, column] = k.split("\u0001"); return { row: Number(row), column, value: String(v) }; });
+}
+function formatManualSignature(src) {
+  const types = (state.ft.colTypes || []).map((c) => [c.name, c.dtype, c.dtype === "date" ? c.dateFormat : ""]);
+  return src.sig + "|" + JSON.stringify(types);
+}
+async function loadFormatCells(src, sig) {
+  const st = state.ft;
+  st.formatCells = { sig, state: "loading" };
+  const fd = new FormData();
+  if (src.file) fd.append("file", src.file);
+  else fd.append("text", src.text);
+  fd.append("column_types", JSON.stringify(Object.fromEntries(st.colTypes.map((c) => [c.name, { dtype: c.dtype, date_format: c.dtype === "date" ? c.dateFormat : "" }]))));
+  let entry;
+  try {
+    const response = await fetch("/api/noise-tools/format-cells", { method: "POST", body: fd });
+    const data = await response.json();
+    entry = response.ok ? { sig, state: "ready", data } : { sig, state: "error", error: data.error || "Không lấy được các ô sai." };
+  } catch (err) {
+    entry = { sig, state: "error", error: "Không gọi được backend để lấy các ô sai." };
+  }
+  if (!st.formatCells || st.formatCells.sig !== sig) return; // đầu vào / kiểu cột đã đổi trong lúc chờ: bỏ kết quả cũ
+  st.formatCells = entry;
+  if (entry.state === "ready") {
+    // Chỉ giữ giá trị gõ của ô vẫn còn là ô sai ở danh sách mới.
+    const alive = new Set(entry.data.cells.map((c) => formatEditKey(c.row_number, c.column)));
+    Object.keys(st.formatEdits).forEach((k) => { if (!alive.has(k)) delete st.formatEdits[k]; });
+  }
+  renderFormatManual();
+}
+function renderFormatManual() {
+  const box = $("ft-format-manual");
+  if (!formatManualActive()) { box.hidden = true; box.innerHTML = ""; return; }
+  box.hidden = false;
+  const st = state.ft;
+  const src = ftInputSource();
+  const bar = (meta) => `<div class="ft-coltypes-bar"><span class="ft-coltypes-title">Sửa tay · các ô sai</span><span class="ft-coltypes-meta" data-role="fmt-count">${meta}</span></div>`;
+  if (!src || !st.colTypes) { box.innerHTML = bar("") + '<p class="ft-coltypes-msg">Chọn file hoặc dán dữ liệu để xem các ô sai.</p>'; return; }
+  const sig = formatManualSignature(src);
+  if (!st.formatCells || st.formatCells.sig !== sig) {
+    loadFormatCells(src, sig);
+    box.innerHTML = bar("") + '<p class="ft-coltypes-msg">Đang tìm các ô sai định dạng…</p>';
+    return;
+  }
+  if (st.formatCells.state === "loading") { box.innerHTML = bar("") + '<p class="ft-coltypes-msg">Đang tìm các ô sai định dạng…</p>'; return; }
+  if (st.formatCells.state === "error") { box.innerHTML = bar("") + `<p class="ft-coltypes-msg is-error">${escapeHtml(st.formatCells.error)}</p>`; return; }
+  const d = st.formatCells.data;
+  if (!d.cells.length) { box.innerHTML = bar("0 ô sai") + '<p class="ft-coltypes-msg">Không có ô nào sai định dạng theo kiểu cột đang chọn.</p>'; return; }
+  const hint = d.shown_count < d.total_cells
+    ? `Có ${fmtCount(d.total_cells)} ô sai, hiện ${fmtCount(d.shown_count)} ô đầu. Ô không gõ thì giữ nguyên.`
+    : "Gõ giá trị đúng vào từng ô. Ô để trống thì giữ nguyên.";
+  const body = d.cells.map((c) => {
+    const v = st.formatEdits[formatEditKey(c.row_number, c.column)] || "";
+    return `<tr><td class="ft-manual-num">${c.row_number}</td><td>${escapeHtml(c.column)}</td><td class="is-bad" title="${escapeAttr(c.value)}">${escapeHtml(c.value) || "(trống)"}</td>` +
+      `<td class="is-target"><input class="input ft-manual-input" data-row="${c.row_number}" data-col="${escapeAttr(c.column)}" value="${escapeAttr(v)}" placeholder="giá trị đúng…" aria-label="Giá trị đúng cho dòng ${c.row_number}, cột ${escapeAttr(c.column)}" /></td></tr>`;
+  }).join("");
+  box.innerHTML = bar(`${formatEditsList().length}/${fmtCount(d.total_cells)} ô đã sửa tay`) +
+    `<p class="ft-coltypes-hint">${escapeHtml(hint)}</p>` +
+    `<div class="table-wrap ft-manual-wrap"><table class="results-table ft-manual-table"><thead><tr><th>Dòng</th><th>Cột</th><th>Giá trị sai</th><th class="is-target">Giá trị đúng</th></tr></thead><tbody>${body}</tbody></table></div>`;
+}
+$("ft-format-manual").addEventListener("input", (e) => {
+  if (!e.target.classList.contains("ft-manual-input")) return;
+  state.ft.formatEdits[formatEditKey(e.target.dataset.row, e.target.dataset.col)] = e.target.value;
+  const meta = document.querySelector('#ft-format-manual [data-role="fmt-count"]');
+  const d = state.ft.formatCells && state.ft.formatCells.data;
+  if (meta && d) meta.textContent = `${formatEditsList().length}/${fmtCount(d.total_cells)} ô đã sửa tay`;
+});
+$("opt-format-action").addEventListener("change", renderFormatManual);
 function ftColRowHTML(c, i, counts) {
   const n = counts[c.name] || 0;
   const opts = FORMAT_DTYPE_OPTIONS.map(([v, l]) => `<option value="${v}"${v === c.dtype ? " selected" : ""}>${l}</option>`).join("");
@@ -1776,6 +1938,10 @@ function ftColRowHTML(c, i, counts) {
     `<span class="ft-coltype-count">${n ? `${n} ô sai` : ""}</span></div>`;
 }
 function renderFtColTypes() {
+  renderFtColTypesTable();
+  renderFormatManual();
+}
+function renderFtColTypesTable() {
   const box = $("ft-coltypes");
   const st = state.ft;
   if (st.colState === "loading") { box.innerHTML = '<p class="ft-coltypes-msg">Đang đọc cột và đoán kiểu dữ liệu…</p>'; return; }
@@ -1796,6 +1962,7 @@ function afterFtColEdit(row, c) {
     r.classList.remove("has-errors");
     r.querySelector(".ft-coltype-count").textContent = "";
   });
+  renderFormatManual(); // kiểu cột đổi -> danh sách ô sai đổi theo
 }
 $("ft-coltypes").addEventListener("change", (e) => {
   const row = e.target.closest(".ft-coltype-row");

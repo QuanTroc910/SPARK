@@ -1376,6 +1376,8 @@ a.hm-tool:hover { background: #ebebe7; }
 .ft-manual-table th.is-target, .ft-manual-table td.is-target { background: rgba(47, 75, 255, 0.07); }
 .ft-manual-table th.is-target { color: var(--signal); }
 .ft-manual-table td { max-width: 170px; overflow: hidden; text-overflow: ellipsis; }
+/* Sai định dạng · Sửa tay từng ô: cột "Giá trị sai" tô đỏ nhẹ (màu token --bad-* nằm ở cuối file). */
+.ft-manual-table td.is-bad { color: #ae3a3a; background: #fbeaea; font-family: "IBM Plex Mono", monospace; }
 .ft-manual-table td.is-target { max-width: none; padding: 5px 8px; }
 .ft-manual-num { color: var(--ink-faint); font-family: "IBM Plex Mono", monospace; }
 .ft-manual-input { width: 100%; min-width: 130px; height: 30px; padding: 0 8px; font-size: 13px; }
