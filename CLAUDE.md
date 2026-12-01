@@ -2281,6 +2281,12 @@ KHÔNG còn là luồng người dùng thấy. Việc nợ chưa làm xem mục 
     - **Code:** `workspace.js`: `LIST_VIEW["remove-duplicates"].inResult = true` (bỏ `open`/`none`), nhánh trong `ft-run-btn` dùng `listData.rows` + `lv.tableOpts()` cho bảng Kết quả; `showResultTable(g, tag, rows, dims, tableOpts, note)` nhận thêm bảng tô dòng + chú thích; `renderListButton` không còn nút cho tool này (listView = null). `workspace.html`: thêm `#ft-result-note`, sửa câu hướng dẫn. 3 tool còn lại (Cắt khoảng trắng, Ô trống, Sai định dạng) giữ nguyên nút "Xem ..." ở khung 01. Backend không đổi.
     - **Kiểm chứng:** Playwright: file 7 dòng (1,2,1,3,2,4,1) ra đúng 7 dòng đúng thứ tự với Giữ / Xoá / trống ở đúng chỗ (3 xoá, 2 giữ); file 5.260 dòng (29 xoá) ra đủ 5.260 dòng chia trang, không có nút xem, tải xuống bật; file không trùng: bảng đủ 3 dòng, chú thích ẩn; Cắt khoảng trắng vẫn có nút "Xem các ô đã sửa"; không lỗi JS.
 
+67. **1/12/2026 — Cắt khoảng trắng thừa: làm giống Xoá dòng trùng (bỏ nút "Xem các ô đã sửa", gộp vào bảng Kết quả) + phần «Xong · xử lý tiếp bằng» to hơn — ĐÃ XONG, ĐÃ TEST (chưa commit lúc ghi):**
+    - **«Xong · xử lý tiếp bằng» to hơn (đã commit, `workspace.css`):** tiêu đề 15px, nút 14px (đệm 12×24), tên tool trong danh sách 16px, dòng gợi ý 12px. Dùng chung cả 3 nhóm tool.
+    - **Cắt khoảng trắng:** KHÔNG còn nút "Xem các ô đã sửa" ở khung 01. Bảng Kết quả hiện ĐỦ mọi dòng (số dòng không đổi), ô đã sửa tô nền và ghi "trước → sau" (trước = giá trị cũ với ký hiệu ␣ ⇥ ⏎ ⍽ ⟨ZW⟩ để thấy khoảng trắng; sau rỗng thì ghi "(trống)"); dòng không đổi giữ nguyên. Góc phải: "N dòng × M cột · K ô đã sửa". Không có ô nào cần sửa thì bảng hiện như thường. Không cột "Kết quả" riêng (ô tô nền đủ nhận ra).
+    - **Code (`workspace.js`):** `LIST_VIEW[...]` có thêm `inResult`, `resultDims(data, d)`, `fullView(data, d)` (nhánh chạy chung: `lv.inResult && count > 0 ? lv.fullView(...)`); `buildTrimFullView()` ghép từ file kết quả (`result_text`) + `trim_preview` (số dòng gốc 1-based = vị trí dòng ở file kết quả vì Cắt khoảng trắng không đổi số dòng). Backend không đổi. "Ô trống" và "Sai định dạng" vẫn dùng nút "Xem ..." ở khung 01.
+    - **Kiểm chứng:** Playwright (6 dòng, 4 ô có khoảng trắng): đúng 4 ô tô nền với "trước → sau" đúng, nút xem ẩn, không lỗi JS; chạy lại Xoá dòng trùng vẫn đạt.
+
 ## Kế hoạch tiếp theo (chưa code) — THỨ TỰ đã thống nhất
 
 - [x] Tạo bộ dữ liệu lớn hơn để luyện lại 7 detector hiện có

@@ -1473,15 +1473,13 @@ $("ft-run-btn").addEventListener("click", async () => {
   const colCount = resultRows.length ? resultRows[0].length : 0;
   const lv = LIST_VIEW[tool];
   const listData = lv && data[lv.field];
-  const dupView = lv && lv.inResult && listData && lv.count(listData) > 0 ? buildDuplicateFullView(data, listData) : null;
-  if (dupView) {
-    // Xoá dòng trùng: bảng Kết quả hiện ĐỦ mọi dòng của file gốc, đúng thứ tự, để so với đầu vào xem dòng nào bị đổi:
-    // cột "Kết quả" = Giữ (bản trùng được giữ) / Xoá (bản trùng đã bị xoá, gạch ngang) / trống (dòng không liên quan, giữ nguyên).
-    showResultTable("ft", TOOL_TAB_LABEL[tool], dupView.rows,
-      `${fmtCount(data.stats.original_row_count)} dòng · ${lv.dims(listData)} · còn ${fmtCount(data.stats.final_row_count)} dòng`,
-      { rowNumbers: dupView.rowNumbers, rowClasses: dupView.rowClasses }, lv.note);
+  const fullView = lv && lv.inResult && listData && lv.count(listData) > 0 ? lv.fullView(data, listData) : null;
+  if (fullView) {
+    // Xoá dòng trùng / Cắt khoảng trắng: bảng Kết quả hiện ĐỦ mọi dòng (đúng thứ tự) kèm đánh dấu chỗ nào đã đổi, để so với đầu vào
+    // (xem LIST_VIEW[...].fullView). Danh sách "Xem ..." không còn nút riêng ở khung 01.
+    showResultTable("ft", TOOL_TAB_LABEL[tool], fullView.rows, lv.resultDims(data, listData), fullView.opts, lv.note);
   } else {
-    // Không có dòng trùng nào (hoặc tool khác): hiện đủ dữ liệu kết quả như thường.
+    // Không có gì đổi (hoặc tool khác): hiện đủ dữ liệu kết quả như thường.
     showResultTable("ft", TOOL_TAB_LABEL[tool], resultRows, tableDims(data.stats.final_row_count, colCount));
   }
   $(T.download).disabled = false;
@@ -1532,6 +1530,26 @@ function buildDuplicateFullView(data, d) {
   if (next !== fin.length) return null;
   return { rows, rowNumbers, rowClasses };
 }
+// Cắt khoảng trắng: bảng ĐỦ mọi dòng (số dòng không đổi) = file kết quả, riêng ô đã sửa hiện "trước → sau" (trước = giá trị cũ với ký hiệu
+// khoảng trắng hiện được, lấy từ danh sách ô đã sửa) và tô nền. Trả null nếu danh sách bị cắt / số dòng không khớp -> bảng kết quả thường.
+function buildTrimFullView(data, d) {
+  const fin = resultRowsOf(data);
+  if (!fin.length || d.shown_count < d.changed_row_count) return null;
+  const rows = fin.map((r) => r.slice());
+  const cellClasses = Array.from({ length: fin.length - 1 }, () => []);
+  for (let k = 0; k < d.row_numbers.length; k++) {
+    const num = d.row_numbers[k]; // số dòng gốc 1-based = vị trí trong file kết quả (cắt khoảng trắng không đổi số dòng)
+    const row = rows[num];
+    if (!row) return null;
+    d.cell_changed[k].forEach((changed, c) => {
+      if (!changed) return;
+      const after = row[c];
+      row[c] = `${d.rows[1 + k][c]} → ${after === "" ? "(trống)" : after}`;
+      cellClasses[num - 1][c] = "is-changed";
+    });
+  }
+  return { rows, opts: { cellClasses } };
+}
 /* ----- Nút "Xem ..." ⇄ "Xem dữ liệu" (tool Xoá dòng trùng và Cắt khoảng trắng thừa, sau khi đã chạy) -----
    Bấm: khung 01 đổi từ đầu vào sang danh sách (dòng trùng / ô đã sửa), nút thành "Xem dữ liệu".
    Bấm lại: khung 01 về y hệt trước đó. Cấu hình riêng từng tool: */
@@ -1547,19 +1565,25 @@ const LIST_VIEW = {
     note: 'Dòng gạch ngang ("Xoá") = bản trùng đã bị xoá · "Giữ" = bản trùng được giữ · dòng còn lại không đổi. File tải xuống = các dòng không gạch ngang.',
     // Cột "Dòng" = số dòng GỐC, cột "Kết quả" = Giữ / Xoá; dòng bị xoá tô riêng (class is-removed).
     tableOpts: (d) => ({ rowNumbers: d.row_numbers, rowClasses: d.row_status.map((x) => (x === "remove" ? "is-removed" : "is-kept")) }),
+    resultDims: (data, d) => `${fmtCount(data.stats.original_row_count)} dòng · ${d.group_row_count} dòng trùng · ${d.removed_row_count} dòng đã xoá · còn ${fmtCount(data.stats.final_row_count)} dòng`,
+    fullView: (data, d) => {
+      const v = buildDuplicateFullView(data, d);
+      return v && { rows: v.rows, opts: { rowNumbers: v.rowNumbers, rowClasses: v.rowClasses } };
+    },
   },
   "trim-whitespace": {
     field: "trim_preview",
-    open: "Xem các ô đã sửa",
-    none: "Không có ô nào cần sửa",
+    inResult: true,                    // danh sách nằm thẳng trong bảng Kết quả (khung 02), KHÔNG có nút "Xem ..." ở khung 01
     count: (d) => d.changed_cell_count,
     totalRows: (d) => d.changed_row_count,
     tag: "Ô đã sửa",
     dims: (d) => `${d.changed_cell_count} ô đã sửa · ${d.changed_row_count} dòng`,
     truncated: (d) => `Hiện ${d.shown_count}/${d.changed_row_count} dòng có ô đã sửa đầu tiên. `,
-    note: 'Ô tô nền = ô đã sửa, hiện giá trị trước khi sửa · ␣ dấu cách · ⇥ tab · ⏎ xuống dòng · ⍽ khoảng trắng cứng · ⟨ZW⟩ ký tự vô hình.',
+    note: 'Ô tô nền = ô đã sửa, hiện "trước → sau" · ␣ dấu cách · ⇥ tab · ⏎ xuống dòng · ⍽ khoảng trắng cứng · ⟨ZW⟩ ký tự vô hình. Các dòng khác giữ nguyên.',
     // Ô đã sửa tô nền (class is-changed).
     tableOpts: (d) => ({ rowNumbers: d.row_numbers, cellClasses: d.cell_changed.map((row) => row.map((c) => (c ? "is-changed" : ""))) }),
+    resultDims: (data, d) => `${tableDims(fmtCount(data.stats.final_row_count), (resultRowsOf(data)[0] || []).length)} · ${d.changed_cell_count} ô đã sửa`,
+    fullView: (data, d) => buildTrimFullView(data, d),
   },
   "blanks": {
     field: "blank_preview",
