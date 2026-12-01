@@ -2287,6 +2287,11 @@ KHÔNG còn là luồng người dùng thấy. Việc nợ chưa làm xem mục 
     - **Code (`workspace.js`):** `LIST_VIEW[...]` có thêm `inResult`, `resultDims(data, d)`, `fullView(data, d)` (nhánh chạy chung: `lv.inResult && count > 0 ? lv.fullView(...)`); `buildTrimFullView()` ghép từ file kết quả (`result_text`) + `trim_preview` (số dòng gốc 1-based = vị trí dòng ở file kết quả vì Cắt khoảng trắng không đổi số dòng). Backend không đổi. "Ô trống" và "Sai định dạng" vẫn dùng nút "Xem ..." ở khung 01.
     - **Kiểm chứng:** Playwright (6 dòng, 4 ô có khoảng trắng): đúng 4 ô tô nền với "trước → sau" đúng, nút xem ẩn, không lỗi JS; chạy lại Xoá dòng trùng vẫn đạt.
 
+68. **1/12/2026 — Ô trống: làm giống Xoá dòng trùng / Cắt khoảng trắng (bỏ nút "Xem các ô trống đã xử lý", gộp vào bảng Kết quả) — ĐÃ XONG, ĐÃ TEST (chưa commit lúc ghi):**
+    - **Nay:** tool Ô trống KHÔNG còn nút xem ở khung 01. Bảng Kết quả hiện ĐỦ mọi dòng của file gốc, đúng thứ tự, thêm cột "Kết quả": **Xoá** (dòng đã xoá, gạch ngang), **Điền** (dòng có ô trống được xử lý, chữ cobalt), trống (dòng không đổi); ô đã xử lý tô nền và ghi "trước → sau" (vd "(trống) → 36", "(vẫn trống)" nếu không điền được). Góc phải: "N dòng · K ô đã điền · M dòng đã xoá · còn R dòng"; chú thích dưới bảng kèm tên cột trống hoàn toàn đã xoá. Không dòng nào bị đụng tới thì bảng hiện như thường. "Sai định dạng" vẫn dùng nút "Xem ...".
+    - **Code (`workspace.js`):** `LIST_VIEW.blanks` có `inResult` + `resultDims` + `fullView: buildBlankFullView`; `note` được phép là hàm (nơi gọi `typeof lv.note === "function"`). `buildBlankFullView()` ghép file kết quả + `blank_preview` (dòng xoá và dòng điền lấy từ danh sách; cột trống hoàn toàn bị xoá thì chiếu danh sách xuống các cột còn lại theo tên). `workspace.css`: thêm `tr.is-filled` cho cột "Kết quả". Backend không đổi.
+    - **Kiểm chứng:** Playwright 5 dòng: điền trung vị cho `age` (2 ô "(trống) → 36"), xoá dòng khi `name` trống (1 dòng gạch ngang "Xoá"), xoá cột trống hoàn toàn `empty_col` (bảng không còn cột đó), nút xem ẩn, không lỗi JS.
+
 ## Kế hoạch tiếp theo (chưa code) — THỨ TỰ đã thống nhất
 
 - [x] Tạo bộ dữ liệu lớn hơn để luyện lại 7 detector hiện có

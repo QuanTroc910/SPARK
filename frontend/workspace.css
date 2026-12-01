@@ -1281,9 +1281,11 @@ a.hm-tool:hover { background: #ebebe7; }
    + nền xám nhạt; dòng được giữ: chữ "Giữ" màu cobalt. Cột "Kết quả" luôn rõ chữ, không gạch. */
 .cyd-table tr.is-removed td { background: rgba(17, 17, 17, 0.045); color: var(--ink-faint); text-decoration: line-through; }
 .cyd-table tr.is-removed td:nth-child(2),
+.cyd-table tr.is-filled td:nth-child(2),
 .cyd-table tr.is-kept td:nth-child(2) { text-decoration: none; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
 .cyd-table tr.is-removed td:nth-child(2) { color: #111; }
-.cyd-table tr.is-kept td:nth-child(2) { color: var(--signal); }
+.cyd-table tr.is-kept td:nth-child(2),
+.cyd-table tr.is-filled td:nth-child(2) { color: var(--signal); }
 
 /* Ô đã bị sửa ("Xem các ô đã sửa" của Cắt khoảng trắng thừa) hoặc bị gắn cờ sai định dạng ("Xem các ô sai định dạng"): nền cobalt nhạt + chữ mono để
    thấy rõ các ký hiệu khoảng trắng (␣ ⇥ ⏎ ⍽ ⟨ZW⟩). */

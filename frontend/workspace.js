@@ -1477,7 +1477,7 @@ $("ft-run-btn").addEventListener("click", async () => {
   if (fullView) {
     // Xoá dòng trùng / Cắt khoảng trắng: bảng Kết quả hiện ĐỦ mọi dòng (đúng thứ tự) kèm đánh dấu chỗ nào đã đổi, để so với đầu vào
     // (xem LIST_VIEW[...].fullView). Danh sách "Xem ..." không còn nút riêng ở khung 01.
-    showResultTable("ft", TOOL_TAB_LABEL[tool], fullView.rows, lv.resultDims(data, listData), fullView.opts, lv.note);
+    showResultTable("ft", TOOL_TAB_LABEL[tool], fullView.rows, lv.resultDims(data, listData), fullView.opts, typeof lv.note === "function" ? lv.note(listData) : lv.note);
   } else {
     // Không có gì đổi (hoặc tool khác): hiện đủ dữ liệu kết quả như thường.
     showResultTable("ft", TOOL_TAB_LABEL[tool], resultRows, tableDims(data.stats.final_row_count, colCount));
@@ -1550,6 +1550,43 @@ function buildTrimFullView(data, d) {
   }
   return { rows, opts: { cellClasses } };
 }
+// Ô trống: bảng ĐỦ mọi dòng của file gốc (đúng thứ tự). Dòng bị xoá lấy từ danh sách (không còn trong file kết quả), dòng có ô được xử lý
+// lấy từ danh sách (ô đã xử lý ghi "trước → sau", tô nền), dòng còn lại lấy tuần tự từ file kết quả. Cột đầu "Kết quả": Xoá / Điền / trống.
+// Cột trống hoàn toàn bị xoá thì file kết quả thiếu cột đó: chiếu các dòng của danh sách xuống đúng các cột còn lại (theo tên cột).
+// Trả null nếu 2 nguồn không khớp (danh sách bị cắt, tên cột trùng...) -> bảng kết quả thường.
+function buildBlankFullView(data, d) {
+  const fin = resultRowsOf(data);
+  const total = data.stats.original_row_count;
+  if (!fin.length || d.shown_count < d.affected_row_count) return null;
+  const names = d.rows[0];
+  const idx = fin[0].map((n) => names.indexOf(n));
+  if (idx.some((k) => k < 0) || new Set(fin[0]).size !== fin[0].length) return null;
+  const at = new Map(d.row_numbers.map((num, i) => [num, i]));
+  const rows = [["Kết quả", ...fin[0]]];
+  const rowNumbers = [];
+  const rowClasses = [];
+  const cellClasses = [];
+  let next = 1; // dòng kế tiếp của file kết quả (fin[0] là tiêu đề)
+  for (let num = 1; num <= total; num++) {
+    const i = at.get(num);
+    if (i !== undefined) {
+      const removed = d.row_status[i] === "remove";
+      if (!removed) next++; // dòng được điền vẫn có mặt trong file kết quả
+      rows.push([removed ? "Xoá" : "Điền", ...idx.map((k) => d.rows[1 + i][k])]);
+      rowClasses.push(removed ? "is-removed" : "is-filled");
+      cellClasses.push(["", ...idx.map((k) => (d.cell_flagged[i][k] ? "is-flagged" : ""))]);
+    } else {
+      const r = fin[next++];
+      if (!r) return null;
+      rows.push(["", ...r]);
+      rowClasses.push("");
+      cellClasses.push([]);
+    }
+    rowNumbers.push(num);
+  }
+  if (next !== fin.length) return null;
+  return { rows, opts: { rowNumbers, rowClasses, cellClasses } };
+}
 /* ----- Nút "Xem ..." ⇄ "Xem dữ liệu" (tool Xoá dòng trùng và Cắt khoảng trắng thừa, sau khi đã chạy) -----
    Bấm: khung 01 đổi từ đầu vào sang danh sách (dòng trùng / ô đã sửa), nút thành "Xem dữ liệu".
    Bấm lại: khung 01 về y hệt trước đó. Cấu hình riêng từng tool: */
@@ -1587,14 +1624,13 @@ const LIST_VIEW = {
   },
   "blanks": {
     field: "blank_preview",
-    open: "Xem các ô trống đã xử lý",
-    none: "Không có ô trống nào bị xử lý",
+    inResult: true,                    // danh sách nằm thẳng trong bảng Kết quả (khung 02), KHÔNG có nút "Xem ..." ở khung 01
     count: (d) => d.affected_row_count,
     totalRows: (d) => d.affected_row_count,
     tag: "Ô trống đã xử lý",
     dims: (d) => `${d.filled_cell_count} ô đã điền · ${d.removed_row_count} dòng đã xoá`,
     truncated: (d) => `Hiện ${d.shown_count}/${d.affected_row_count} dòng đầu tiên. `,
-    note: (d) => 'Dòng gạch ngang = đã xoá · ô tô nền = ô trống đã xử lý ("trước → sau")' +
+    note: (d) => 'Dòng gạch ngang ("Xoá") = đã xoá · ô tô nền = ô trống đã xử lý ("trước → sau") · các dòng khác giữ nguyên' +
       (d.removed_columns && d.removed_columns.length ? ` · cột trống hoàn toàn đã xoá: ${d.removed_columns.join(", ")}` : "") + ".",
     // Dòng bị xoá gạch ngang (is-removed); ô trống đã xử lý tô nền (is-flagged).
     tableOpts: (d) => ({
@@ -1602,6 +1638,8 @@ const LIST_VIEW = {
       rowClasses: d.row_status.map((x) => (x === "remove" ? "is-removed" : "")),
       cellClasses: d.cell_flagged.map((row) => row.map((c) => (c ? "is-flagged" : ""))),
     }),
+    resultDims: (data, d) => `${fmtCount(data.stats.original_row_count)} dòng · ${d.filled_cell_count} ô đã điền · ${d.removed_row_count} dòng đã xoá · còn ${fmtCount(data.stats.final_row_count)} dòng`,
+    fullView: (data, d) => buildBlankFullView(data, d),
   },
   "format-noise": {
     field: "format_preview",
