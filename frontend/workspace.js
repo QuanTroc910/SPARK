@@ -3314,15 +3314,22 @@ function renderCfManual(row, on) {
   const shown = cells.slice(0, CF_MANUAL_LIMIT);
   state.cf.manual = state.cf.manual || {};
   const saved = (state.cf.manual[column] = state.cf.manual[column] || {});
-  const body = shown.map((r) => `<tr><td class="ft-manual-num">${r.row_number}</td><td class="ft-manual-old">${escapeHtml(r.cells[ci])}</td>` +
-    `<td class="is-target"><input class="input ft-manual-input" data-role="manual-input" data-column="${escapeAttr(column)}" data-row="${r.row_number}" value="${escapeAttr(saved[r.row_number] || "")}" placeholder="giá trị mới…" aria-label="Giá trị mới cho dòng ${r.row_number}, cột ${escapeAttr(column)}" /></td></tr>`).join("");
-  box.innerHTML = (cells.length > shown.length ? `<div class="ft-table-note">Hiện ${shown.length}/${cells.length} ô đầu.</div>` : "") +
-    `<div class="table-wrap"><table class="cyd-table"><thead><tr><th>Dòng</th><th>Giá trị hiện tại</th><th>Giá trị mới</th></tr></thead><tbody>${body}</tbody></table></div>`;
+  // Hiện ĐỦ cả dòng (giống bảng sửa tay của Sai định dạng / Ô trống): Dòng | Giá trị hiện tại | Giá trị mới (ô gõ) | các cột còn lại, cuộn ngang được.
+  const others = det.columns.map((_, i) => i).filter((i) => i !== ci);
+  const body = shown.map((r) => `<tr><td class="ft-manual-num">${r.row_number}</td><td class="is-bad" title="${escapeAttr(r.cells[ci])}">${escapeHtml(r.cells[ci])}</td>` +
+    `<td class="is-target"><input class="input ft-manual-input" data-role="manual-input" data-column="${escapeAttr(column)}" data-row="${r.row_number}" value="${escapeAttr(saved[r.row_number] || "")}" placeholder="giá trị mới…" aria-label="Giá trị mới cho dòng ${r.row_number}, cột ${escapeAttr(column)}" /></td>` +
+    others.map((i) => `<td title="${escapeAttr(r.cells[i])}">${escapeHtml(r.cells[i])}</td>`).join("") + "</tr>").join("");
+  box.innerHTML = `<div class="ft-coltypes-bar"><span class="ft-coltypes-title">Sửa tay · ${escapeHtml(column)}</span><span class="ft-coltypes-meta" data-role="cf-manual-count">${cfManualCount(column)}/${cells.length} ô đã sửa tay</span></div>` +
+    (cells.length > shown.length ? `<div class="ft-table-note">Hiện ${shown.length}/${cells.length} ô đầu.</div>` : "") +
+    `<div class="table-wrap ft-manual-wrap"><table class="results-table ft-manual-table"><thead><tr><th>Dòng</th><th>${escapeHtml(column)} (sai)</th><th class="is-target">Giá trị mới</th>${others.map((i) => `<th>${escapeHtml(det.columns[i])}</th>`).join("")}</tr></thead><tbody>${body}</tbody></table></div>`;
 }
+const cfManualCount = (column) => Object.values((state.cf.manual || {})[column] || {}).filter((v) => String(v).trim()).length;
 $("cf-multi").addEventListener("input", (e) => {
   if (e.target.dataset.role !== "manual-input") return;
   state.cf.manual = state.cf.manual || {};
   (state.cf.manual[e.target.dataset.column] = state.cf.manual[e.target.dataset.column] || {})[e.target.dataset.row] = e.target.value;
+  const meta = e.target.closest('[data-role="manual-box"]').querySelector('[data-role="cf-manual-count"]');
+  if (meta) meta.textContent = meta.textContent.replace(/^\d+/, cfManualCount(e.target.dataset.column));
 });
 // Chọn "điền giá trị cố định" ở 1 cột -> hiện ô nhập giá trị của đúng dòng đó (đổi cách khác thì ẩn).
 $("cf-multi").addEventListener("change", (e) => {
