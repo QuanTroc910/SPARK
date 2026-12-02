@@ -2306,6 +2306,11 @@ KHÔNG còn là luồng người dùng thấy. Việc nợ chưa làm xem mục 
     - **Lưu ý:** cột đoán là "văn bản" (vd cột email có > 10% ô sai nên bị đoán nhầm) thì KHÔNG có ô sai nào để sửa tay; phải đổi kiểu cột thành Email / Số nguyên... ở bảng «Kiểu dữ liệu từng cột» trước (bảng sửa tay tự cập nhật theo).
     - **Kiểm chứng:** Flask test client 13 kiểm tra đạt (danh sách ô sai, sửa tay đúng 1 ô, giá trị vẫn sai → 400 có câu báo, ô không sai → 400, sửa 2 lần → 400, JSON hỏng → 400, toàn khoảng trắng bỏ qua, các cách cũ không đổi, action lạ → 400, chưa đăng nhập → 401); Playwright (10 dòng, 2 email sai): chọn cách → bảng 2 ô, chưa gõ → báo lỗi, gõ sai → báo "«sai-van» vẫn sai định dạng", gõ đúng 1 ô → "đã sửa 1 ô · còn 1 ô sai", bảng Kết quả "binh.x.vn → binh@x.vn", bảng sửa tay còn 1 ô sau khi chạy, không lỗi JS.
 
+71. **2/12/2026 — Bỏ các chữ gợi ý nhỏ (hint) ở các tool Attribute (Quân yêu cầu) — ĐÃ XONG, ĐÃ CHẠY THỬ TRÊN TRÌNH DUYỆT (chưa commit lúc ghi):**
+    - **Đã bỏ:** mọi `hint-note` tĩnh (Cắt khoảng trắng, Ô trống x2, Sai định dạng, Không nhất quán, Ngoài khoảng, Giá trị bất thường, Biểu thức), `ft-coltypes-hint` tĩnh (bảng kiểu cột Sai định dạng, bảng «Ô trống từng cột», câu hướng dẫn «Điền tay từng ô»), `cf-add-hint` cạnh nút «＋ Thêm …» ("Còn N cột chưa kiểm tra"...). Hàm `updateBlankHints()` + 2 hằng `BLANK_*_HINT_DEFAULT` đã xoá (hai ô tick Ô trống không còn chữ "Đầu vào có/không có N dòng trống…").
+    - **GIỮ (có thông tin động / báo lỗi):** cảnh báo bước chuẩn bị, "trùng dòng X", "bị loại khỏi bộ kết hợp", "cột chữ, chưa hỗ trợ", `upload-notice` (mất kết nối), chữ nhỏ trong ô kéo-thả file và `ws-auth-hint`, ghi chú "hiện N dòng đầu" của Điền/Sửa tay, `cf-value-more`, dòng "(chọn file hoặc dán text trước…)", và các `ft-table-note` dưới bảng.
+    - **Kiểm chứng:** `node --check`; Playwright mở 7 tool (Ô trống, Giá trị bất thường, Ngoài khoảng, Không nhất quán, Biểu thức, Sai định dạng, Cắt khoảng trắng): không còn hint nào hiện, 0 lỗi JS.
+
 ## Kế hoạch tiếp theo (chưa code) — THỨ TỰ đã thống nhất
 
 - [x] Tạo bộ dữ liệu lớn hơn để luyện lại 7 detector hiện có

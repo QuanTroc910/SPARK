@@ -1277,7 +1277,6 @@
           <div class="convert-options" id="convert-options-trim-whitespace" hidden>
             <label class="switch-row"><input type="checkbox" id="opt-collapse-repeated" /> Gộp khoảng trắng lặp lại</label>
             <label class="switch-row"><input type="checkbox" id="opt-remove-zero-width" checked /> Xoá ký tự vô hình (zero-width)</label>
-            <p class="hint-note">Khoảng trắng đầu / cuối luôn được cắt.</p>
           </div>
 
           <!-- Ô trống (GỘP Xoá dòng trống + Điền/xoá ô trống + Thiếu giá trị nâng cao): bảng "Ô trống từng cột" do workspace.js dựng sau
@@ -1288,9 +1287,7 @@
                  cột để nhìn ngữ cảnh), gõ giá trị vào từng ô. Do workspace.js dựng (renderBlankManual). -->
             <div class="ft-coltypes ft-blank-manual" id="ft-blank-manual" hidden></div>
             <label class="switch-row"><input type="checkbox" id="opt-blank-remove-empty-rows" checked /> Xoá dòng trống hoàn toàn</label>
-            <p class="hint-note" id="opt-blank-rows-hint">Mọi cột đều trống (kể cả "NA", "-", "?")</p>
             <label class="switch-row"><input type="checkbox" id="opt-blank-remove-empty-columns" /> Xoá luôn cột trống hoàn toàn</label>
-            <p class="hint-note" id="opt-blank-cols-hint">Mọi dòng đều trống, kể cả tiêu đề</p>
           </div>
 
           <!-- Sai định dạng: bảng KIỂU DỮ LIỆU TỪNG CỘT (Denoise tự đoán từ giá trị thật, người dùng sửa được)
@@ -1315,7 +1312,6 @@
             </div>
             <!-- Bảng "Sửa tay từng ô": chỉ hiện khi chọn «Sửa tay từng ô». workspace.js dựng (renderFormatManual). -->
             <div class="ft-coltypes ft-blank-manual" id="ft-format-manual" hidden></div>
-            <p class="hint-note">"Để trống ô sai" rồi dùng tool "Ô trống" nếu muốn điền lại.</p>
           </div>
 
           <p class="form-error" id="ft-error" hidden></p>

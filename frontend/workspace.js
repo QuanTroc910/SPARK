@@ -1951,7 +1951,6 @@ function renderFtColTypesTable() {
   box.innerHTML =
     `<div class="ft-coltypes-bar"><span class="ft-coltypes-title">Kiểu dữ liệu từng cột</span><span class="ft-coltypes-meta">${st.colTypes.length} cột</span>` +
     '<button type="button" class="btn btn-ghost btn-small" data-role="reset">↺ Về kiểu tự đoán</button></div>' +
-    '<p class="ft-coltypes-hint">Kiểu do Denoise đoán, sai thì chọn lại. Cột Nhóm và Văn bản không bị kiểm tra.</p>' +
     `<div class="ft-coltypes-list">${st.colTypes.map((c, i) => ftColRowHTML(c, i, counts)).join("")}</div>`;
 }
 // Người dùng sửa 1 cột: cập nhật trạng thái + đánh dấu "đã sửa"; số ô sai cũ không còn đúng nên xoá.
@@ -2009,9 +2008,6 @@ const BLANK_ACTION_LABELS = {
   impute_mode: "Điền giá trị phổ biến nhất",
   remove_row: "Xoá cả dòng",
 };
-// Chữ gợi ý mặc định của 2 ô tick (HTML tĩnh) -- giữ lại để khôi phục khi chưa có đầu vào.
-const BLANK_ROWS_HINT_DEFAULT = $("opt-blank-rows-hint").textContent;
-const BLANK_COLS_HINT_DEFAULT = $("opt-blank-cols-hint").textContent;
 
 // Cách xử lý hợp lệ cho 1 kiểu cột (danh sách do backend trả, giao diện không tự định nghĩa lại).
 function blankActionsFor(dtype) {
@@ -2022,23 +2018,6 @@ function blankActionOptionsHTML(c) {
   return blankActionsFor(c.dtype).map((a) => `<option value="${a}"${a === c.action ? " selected" : ""}>${BLANK_ACTION_LABELS[a] || a}</option>`).join("");
 }
 // Ghi số dòng / cột trống hoàn toàn của đầu vào vào chữ gợi ý dưới 2 ô tick.
-function updateBlankHints() {
-  const info = state.ft.blankInfo;
-  const rowsHint = $("opt-blank-rows-hint");
-  const colsHint = $("opt-blank-cols-hint");
-  if (!info) {
-    rowsHint.textContent = BLANK_ROWS_HINT_DEFAULT;
-    colsHint.textContent = BLANK_COLS_HINT_DEFAULT;
-    return;
-  }
-  rowsHint.textContent = info.empty_row_count > 0
-    ? `Đầu vào có ${info.empty_row_count} dòng trống hoàn toàn (mọi cột đều trống, kể cả "NA", "-", "?").`
-    : "Đầu vào không có dòng nào trống hoàn toàn.";
-  const cols = info.empty_columns;
-  colsHint.textContent = cols.length > 0
-    ? `Đầu vào có ${cols.length} cột trống hoàn toàn: ${cols.slice(0, 5).join(", ")}${cols.length > 5 ? ` và ${cols.length - 5} cột khác` : ""}.`
-    : "Đầu vào không có cột nào trống hoàn toàn.";
-}
 // Đọc lại cột nếu đầu vào đã đổi. Chỉ chạy khi đang ở tool Ô trống; cùng đầu vào thì giữ nguyên bảng (và các lựa chọn).
 async function refreshFtBlankColumns() {
   const st = state.ft;
@@ -2050,7 +2029,6 @@ async function refreshFtBlankColumns() {
     st.blankInfo = null;
     st.blankState = "idle";
     resetBlankManual();
-    updateBlankHints();
     renderFtBlanks();
     return;
   }
@@ -2064,7 +2042,6 @@ async function refreshFtBlankColumns() {
     st.blankInfo = null;
     st.blankState = "loading";
     resetBlankManual();
-    updateBlankHints();
     renderFtBlanks();
   }
   const fd = new FormData();
@@ -2077,11 +2054,11 @@ async function refreshFtBlankColumns() {
       response = await fetch("/api/noise-tools/inspect", { method: "POST", body: fd });
       data = await response.json();
     } catch (err) {
-      if (seq === st.blankSeq) { st.blankSig = ""; st.blankCols = null; st.blankInfo = null; st.blankState = "error"; st.blankError = "Không gọi được backend để đọc cột."; updateBlankHints(); renderFtBlanks(); }
+      if (seq === st.blankSeq) { st.blankSig = ""; st.blankCols = null; st.blankInfo = null; st.blankState = "error"; st.blankError = "Không gọi được backend để đọc cột."; renderFtBlanks(); }
       return;
     }
     if (seq !== st.blankSeq) return; // đã có lần đọc mới hơn
-    if (!response.ok) { st.blankSig = ""; st.blankCols = null; st.blankInfo = null; st.blankState = "error"; st.blankError = data.error || "Không đọc được nội dung."; updateBlankHints(); renderFtBlanks(); return; }
+    if (!response.ok) { st.blankSig = ""; st.blankCols = null; st.blankInfo = null; st.blankState = "error"; st.blankError = data.error || "Không đọc được nội dung."; renderFtBlanks(); return; }
     st.blankInfo = { empty_row_count: data.empty_row_count || 0, empty_columns: data.empty_columns || [], blank_actions: data.blank_actions || {} };
     const counts = data.blank_counts || {};
     // Chuỗi nối tiếp: cột nào người dùng đã sửa kiểu thì giữ lựa chọn đó (tìm theo tên cột). Cách xử lý thì luôn về
@@ -2095,7 +2072,6 @@ async function refreshFtBlankColumns() {
     });
     resetBlankManual(); // bảng mới -> các dòng đã tải và lựa chọn mở bảng của đầu vào cũ không còn đúng
     st.blankState = "ready";
-    updateBlankHints();
     renderFtBlanks();
   })();
   await st.blankPromise;
@@ -2124,7 +2100,6 @@ function renderFtBlanksList() {
   box.innerHTML =
     `<div class="ft-coltypes-bar"><span class="ft-coltypes-title">Ô trống từng cột</span><span class="ft-coltypes-meta">${st.blankCols.length} cột có ô trống</span>` +
     '<button type="button" class="btn btn-ghost btn-small" data-role="reset">↺ Đặt lại</button></div>' +
-    '<p class="ft-coltypes-hint">Chỉ liệt kê cột có ô trống. Cột để "Giữ nguyên" không bị đụng tới.</p>' +
     (st.blankCols.length
       ? `<div class="ft-coltypes-list">${st.blankCols.map((c, i) => ftBlankRowHTML(c, i)).join("")}</div>`
       : '<p class="ft-coltypes-msg">Không có cột nào có ô trống.</p>');
@@ -2288,7 +2263,6 @@ function renderBlankManual(focusFirst) {
     const d = entry.data;
     const notes = [];
     if (d.shown_count < d.total_blank_rows) notes.push(`Cột này có ${d.total_blank_rows} ô trống, hiện ${d.shown_count} dòng đầu. Ô không điền lấy giá trị chung bên dưới, không có thì giữ trống.`);
-    else notes.push("Gõ giá trị vào từng ô được tô nền. Ô để trống lấy giá trị chung bên dưới, không có thì giữ trống.");
     if (d.excluded_empty_rows > 0) notes.push(`${d.excluded_empty_rows} dòng trống hoàn toàn không được liệt kê.`);
     inner = d.total_blank_rows === 0
       ? '<p class="ft-coltypes-msg">Cột này không có dòng nào cần điền tay (chỉ còn các dòng trống hoàn toàn).</p>'
@@ -2615,8 +2589,7 @@ const CF_MULTI = {
     defaults: () => ({ categories: "", threshold: IC_DEFAULT_THRESHOLD }),
     fieldsHTML: (f, i) =>
       `<div class="field"><label>Danh sách giá trị chuẩn (cách nhau bởi dấu phẩy)</label><textarea class="input" rows="2" data-field="categories" placeholder="vd: Nam, Nữ" aria-label="Danh sách giá trị chuẩn ${i + 1}">${escapeHtml(f.categories)}</textarea></div>` +
-      `<div class="field"><label>Ngưỡng giống nhau (0.5 – 1)</label><input class="input" type="number" step="0.01" min="0.5" max="1" data-field="threshold" value="${escapeAttr(f.threshold)}" aria-label="Ngưỡng giống nhau ${i + 1}" /></div>` +
-      '<p class="hint-note">1 = chỉ bắt biến thể khác hoa/thường. Hạ thấp (vd 0.85) để bắt thêm lỗi gõ.</p>',
+      `<div class="field"><label>Ngưỡng giống nhau (0.5 – 1)</label><input class="input" type="number" step="0.01" min="0.5" max="1" data-field="threshold" value="${escapeAttr(f.threshold)}" aria-label="Ngưỡng giống nhau ${i + 1}" /></div>`,
     toItem: (f) => {
       const cats = f.categories.split(",").map((x) => x.trim()).filter(Boolean);
       if (!cats.length) return { error: `Cột "${f.column}": nhập ít nhất 1 giá trị chuẩn.` };
@@ -2635,8 +2608,7 @@ const CF_MULTI = {
     defaults: () => ({ min: "", max: "" }),
     fieldsHTML: (f, i) =>
       `<div class="cf-row"><div class="field"><label>Nhỏ nhất hợp lệ</label><input class="input" type="number" step="any" data-field="min" value="${escapeAttr(f.min)}" placeholder="vd: 18" aria-label="Nhỏ nhất hợp lệ ${i + 1}" /></div>` +
-      `<div class="field"><label>Lớn nhất hợp lệ</label><input class="input" type="number" step="any" data-field="max" value="${escapeAttr(f.max)}" placeholder="vd: 65" aria-label="Lớn nhất hợp lệ ${i + 1}" /></div></div>` +
-      '<p class="hint-note">Để trống một ô = không chặn phía đó.</p>',
+      `<div class="field"><label>Lớn nhất hợp lệ</label><input class="input" type="number" step="any" data-field="max" value="${escapeAttr(f.max)}" placeholder="vd: 65" aria-label="Lớn nhất hợp lệ ${i + 1}" /></div></div>`,
     toItem: (f) => {
       const min = cfNumber(f.min);
       const max = cfNumber(f.max);
@@ -2657,9 +2629,7 @@ const CF_MULTI = {
     fieldsHTML: (f, i) => {
       const free = OUTLIER_METHODS.filter((v) => !f.methods.some((m) => m.method === v));
       return '<div class="cf-methods">' + f.methods.map((m, j) => outlierMethodRowHTML(f, m, j, i)).join("") +
-        `<div class="cf-add-row"><button type="button" class="btn btn-ghost btn-small" data-role="mf-method-add"${free.length ? "" : " disabled"}>＋ Thêm phương pháp</button>` +
-        `<span class="cf-add-hint">${free.length ? `Còn ${free.map((v) => OUTLIER_METHOD_LABELS[v]).join(", ")} chưa dùng` : "Đã dùng cả 2 phương pháp"}</span></div></div>` +
-        '<p class="hint-note">Thường dùng IQR 1.5 hoặc Z-score 3. Chọn cả hai thì chỉ cần một bên gắn cờ.</p>';
+        `<div class="cf-add-row"><button type="button" class="btn btn-ghost btn-small" data-role="mf-method-add"${free.length ? "" : " disabled"}>＋ Thêm phương pháp</button></div></div>`;
     },
     // Nút / ô riêng trong form (nằm trong các hàng phương pháp). onClick trả true (dựng lại form) hoặc chuỗi selector (dựng lại rồi
     // đưa con trỏ vào ô đó) hoặc false (không làm gì); onInput chỉ ghi lại ngưỡng đang gõ, không dựng lại (để không mất con trỏ).
@@ -2762,8 +2732,7 @@ function renderCfMultiForms() {
   const used = new Set(forms.map((f) => f.column));
   const free = cols.filter((c) => !used.has(c)).length;
   wrap.innerHTML = forms.map((f, i) => multiFormHTML(tool, f, i, cols, used)).join("") +
-    `<div class="cf-add-row"><button type="button" class="btn btn-ghost btn-small" data-role="mf-add"${free ? "" : " disabled"}>＋ Thêm cột kiểm tra</button>` +
-    `<span class="cf-add-hint">${free ? `Còn ${free} ${cfg.freeWord} chưa kiểm tra` : `Đã chọn hết các ${cfg.freeWord}`}</span></div>`;
+    `<div class="cf-add-row"><button type="button" class="btn btn-ghost btn-small" data-role="mf-add"${free ? "" : " disabled"}>＋ Thêm cột kiểm tra</button></div>`;
 }
 // Sự kiện gắn 1 lần lên #cf-options (nội dung bên trong bị dựng lại liên tục); chỉ phản ứng khi tool đang mở là tool nhiều cột.
 $("cf-options").addEventListener("change", (e) => {
@@ -2994,8 +2963,7 @@ function renderCfRuleFields() {
         <p class="cf-live" id="cf-live-check" role="status" aria-live="polite" hidden></p>
       </div>
       ${exprHelperHTML(cols)}
-      ${exprOptionsHTML()}
-      <p class="hint-note">Dòng chắc chắn sai thì bị gắn cờ, ô trống hoặc sai kiểu bị bỏ qua và được báo lại. Tên cột có dấu cách viết trong [ ].</p></div>`;
+      ${exprOptionsHTML()}</div>`;
     renderCfValueChips(state.cf.valueCol); // dựng lại form (đổi tab / đọc lại cột): hiện lại giá trị của cột đang chọn nếu còn
     scheduleLiveCheck(); // ... và kiểm tra lại biểu thức đang có (đầu vào có thể vừa đổi)
   } else {
@@ -3035,8 +3003,7 @@ function renderCfFdDeps() {
   }).join("");
   const free = cols.filter((c) => c !== det && !cfFdDeps.includes(c)).length;
   box.innerHTML = `<label>Cột phụ thuộc (B)</label>${rows}` +
-    `<div class="cf-add-row"><button type="button" class="btn btn-ghost btn-small" data-role="fd-add"${free && cols.length ? "" : " disabled"}>＋ Thêm cột phụ thuộc</button>` +
-    `<span class="cf-add-hint">${free ? `Còn ${free} cột chưa chọn` : "Đã chọn hết các cột"}</span></div>`;
+    `<div class="cf-add-row"><button type="button" class="btn btn-ghost btn-small" data-role="fd-add"${free && cols.length ? "" : " disabled"}>＋ Thêm cột phụ thuộc</button></div>`;
 }
 // Sự kiện gắn 1 lần lên #cf-options (nội dung bên trong bị dựng lại liên tục); chỉ phản ứng khi tool đang mở là Rule liên cột.
 $("cf-options").addEventListener("change", (e) => {
