@@ -1222,16 +1222,18 @@ document.querySelectorAll(".pipe-undo-btn").forEach((btn) => {
         p.resultTrack = undone.result.track;
         p.currentText = undone.result.text;
         p.currentKind = undone.result.kind;
-        switchSection(TOOLSEC[undone.view.g].section);
-        activateTool(undone.view.g, undone.view.tool);
-        if (undone.result.track) showTrackResult(undone.label, undone.result.track);
+        const vg = undone.view.g;
+        switchSection(TOOLSEC[vg].section);
+        activateTool(vg, undone.view.tool);
+        if (vg === "cf") $("cf-result-table-wrap").hidden = false;
+        if (undone.result.track) showTrackResult(undone.label, undone.result.track, vg);
         else {
           const rows = parseCsvFull(undone.result.text);
-          showResultTable("ft", undone.label, rows, tableDims(Math.max(0, rows.length - 1), rows.length ? rows[0].length : 0));
+          showResultTable(vg, undone.label, rows, tableDims(Math.max(0, rows.length - 1), rows.length ? rows[0].length : 0));
         }
-        $(TOOLSEC.ft.download).disabled = false;
-        setStatus($(TOOLSEC.ft.status), undone.view.status, "is-ok");
-        renderContinuePanel("ft");
+        $(TOOLSEC[vg].download).disabled = false;
+        setStatus($(TOOLSEC[vg].status), undone.view.status, "is-ok");
+        renderContinuePanel(vg);
         return;
       }
     } else if (!(await resetPipeToOriginal(btn, g))) {
@@ -1287,6 +1289,7 @@ function resetResult(g) {
     $("cf-handling").hidden = true;
     hideCfConfirm();
     $("cf-result-note").hidden = true;
+    $("cf-result-filters").hidden = true;
     setError($("cf-apply-error"), "");
     setStatus($("cf-apply-status"), "", "");
     state.cf.detect = null;
@@ -1301,6 +1304,10 @@ function showResultTable(g, tag, rows, dims, tableOpts, note) {
   $(T.resultTag).textContent = tag;
   $(T.resultDims).textContent = dims;
   (g === "cv" ? renderPreviewTable : renderPagedTable)($(T.resultTable), rows, tableOpts);
+  if (g === "cf") {
+    $("cf-result-filters").hidden = true;
+    state.pipe.resultTrack = null;
+  }
   if (g === "ft") {
     $("ft-result-filters").hidden = true; // hàng nút lọc chỉ có khi hiện theo bảng đánh dấu (showTrackResult)
     state.pipe.resultTrack = null;
@@ -1623,6 +1630,10 @@ const STEP_KIND_LABEL = {
   "trim-whitespace": "Khoảng trắng",
   "blanks": "Ô trống",
   "format-noise": "Sai định dạng",
+  "out-of-range": "Ngoài khoảng",
+  "outlier": "Giá trị bất thường",
+  "inconsistent-category": "Không nhất quán",
+  "cross-rule": "Quy tắc liên cột",
 };
 // Mỗi tool đổi danh sách riêng của backend thành: { header (cột ĐẦU VÀO của bước), entries: [{ num (dòng đầu vào, 1-based), removed,
 // kept, values (giá trị dòng bị xoá), cells: [{ name, before }] (ô bị đụng tới, before = giá trị trước khi chạy) }] }.
@@ -1675,6 +1686,18 @@ const STEP_ENTRIES = {
     };
   },
 };
+// 4 tool «Cần cấu hình»: backend trả `change_preview` (xem _change_preview ở app.py) khi bấm Áp dụng: dòng bị xoá + ô đã đổi, giá trị GỐC.
+const cfChangeEntries = (data, d) => {
+  if (!d || d.shown_count < d.affected_row_count) return null;
+  const header = d.rows[0];
+  return {
+    header,
+    entries: d.row_numbers.map((num, i) => (d.row_status[i] === "remove"
+      ? { num, removed: true, values: d.rows[1 + i], cells: [] }
+      : { num, cells: header.flatMap((name, c) => (d.cell_changed[i][c] ? [{ name, before: d.rows[1 + i][c] }] : [])) })),
+  };
+};
+["out-of-range", "outlier", "inconsistent-category", "cross-rule"].forEach((t) => { STEP_ENTRIES[t] = cfChangeEntries; });
 function addTrackKind(r, kind) {
   r.kinds = r.kinds.includes(kind) ? r.kinds : r.kinds.concat(kind);
 }
@@ -1865,7 +1888,7 @@ function renderTrackFilters(track) {
   if (s.removed) defs.push(["removed", "Dòng đã xoá", s.removed]);
   for (const k of Object.keys(STEP_KIND_LABEL)) if (s.kinds[k]) defs.push([`kind:${k}`, STEP_KIND_LABEL[k], s.kinds[k]]);
   if (!defs.some((d) => d[0] === state.ft.resultFilter)) state.ft.resultFilter = "all";
-  const box = $("ft-result-filters");
+  const box = $(`${state.pipe.resultG || "ft"}-result-filters`);
   box.hidden = false;
   box.innerHTML = defs.map(([key, label, count]) =>
     `<button type="button" class="ws-filter-btn${key === state.ft.resultFilter ? " is-active" : ""}" data-filter="${key}"${TRACK_FILTER_TITLES[key] ? ` title="${escapeHtml(TRACK_FILTER_TITLES[key])}"` : ""}>${escapeHtml(label)} <b>${fmtCount(count)}</b></button>`
@@ -1875,21 +1898,24 @@ function applyTrackFilter() {
   const track = state.pipe.resultTrack;
   if (!track) return;
   renderTrackFilters(track);
-  renderTrackTable($("ft-result-table"), track, state.ft.resultFilter);
-  const noteEl = $("ft-result-note");
+  const g = state.pipe.resultG || "ft";
+  renderTrackTable($(`${g}-result-table`), track, state.ft.resultFilter);
+  const noteEl = $(`${g}-result-note`);
+  noteEl.classList.remove("is-only", "is-long");
   const text = state.ft.resultFilter === "clean" ? "" : trackLegend(track);
   noteEl.hidden = !text;
   noteEl.textContent = text;
 }
-$("ft-result-filters").addEventListener("click", (e) => {
+["ft", "cf"].forEach((g) => $(`${g}-result-filters`).addEventListener("click", (e) => {
   const b = e.target.closest("button[data-filter]");
   if (!b) return;
   state.ft.resultFilter = b.dataset.filter;
   applyTrackFilter();
-});
+}));
 // Hiện bảng Kết quả của nhóm Tự động theo track (có hàng nút lọc).
-function showTrackResult(tag, track) {
-  const T = TOOLSEC.ft;
+function showTrackResult(tag, track, g = "ft") {
+  state.pipe.resultG = g; // nhóm đang hiện bảng đánh dấu (ft | cf): quyết định id của bảng / hàng nút lọc / chú thích
+  const T = TOOLSEC[g];
   $(T.resultEmpty).hidden = true;
   $(T.resultCard).hidden = false;
   $(T.resultTag).textContent = tag;
@@ -3604,6 +3630,7 @@ $("cf-detect-btn").addEventListener("click", async () => {
   $(T.resultDims).textContent = `${data.flagged_rows_count} dòng lỗi / ${data.total_rows} dòng`;
   $(T.download).disabled = true;
   $(T.cont).hidden = true;
+  $("cf-result-filters").hidden = true; // bảng phát hiện là danh sách dòng lỗi, chưa có đánh dấu xoá / sửa
   const note = $("cf-result-note");
   renderExprInfo(data.expression_info);
   if (data.findings_count === 0) {
@@ -3825,13 +3852,24 @@ async function cfFinishApply(applyExtra, action, btn, idleText) {
   $("cf-result-table-wrap").hidden = false;
   $("cf-result-note").hidden = true;
   $("cf-expr-info").hidden = true; // dữ liệu đã đổi, khung báo của lần phát hiện không còn đúng
-  showResultTable("cf", label, resultRows, tableDims(data.stats.final_row_count, colCount));
+  // Gộp việc vừa làm vào bảng đánh dấu của các bước trước (như nhóm Tự động): bảng Kết quả hiện đủ dòng của file đầu chuỗi + nút lọc.
+  const cfTool = state.cf.tool;
+  const base = det.fresh ? null : state.pipe.track;
+  const track = STEP_ENTRIES[cfTool] ? stepToTrack(base, data, STEP_ENTRIES[cfTool](data, data.change_preview), cfTool) : null;
+  if (track) {
+    state.pipe.resultTrack = track;
+    showTrackResult(label, track, "cf");
+  } else {
+    showResultTable("cf", label, resultRows, tableDims(data.stats.final_row_count, colCount));
+  }
   $(T.download).disabled = false;
   $("cf-handling").hidden = true;
-  setStatus($(T.status), det.multi
+  const statusText = det.multi
     ? `${statusFromStats(data.stats)} · đã xử lý ${(data.per_column || []).length} cột`
-    : `${statusFromStats(data.stats)} · ${ACTION_LABELS[action] || action}`, "is-ok");
-  recordPipeStep(label, data.result_text, "csv", inp.label, det.fresh, inp.source);
+    : `${statusFromStats(data.stats)} · ${ACTION_LABELS[action] || action}`;
+  setStatus($(T.status), statusText, "is-ok");
+  recordPipeStep(label, data.result_text, "csv", inp.label, det.fresh, inp.source, track);
+  state.pipe.resultStep.view = { g: "cf", tool: cfTool, status: statusText }; // để Hoàn tác dựng lại đúng màn hình này
   renderContinuePanel("cf");
 }
 // ----- Hộp xác nhận xoá dòng -----

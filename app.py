@@ -2040,6 +2040,34 @@ def _cells_changed_by_column(before: pd.DataFrame, after: pd.DataFrame, columns:
     return result
 
 
+def _change_preview(before: pd.DataFrame, after: pd.DataFrame) -> dict:
+    """Việc tool «Cần cấu hình» vừa làm trên TỪNG dòng đầu vào, để giao diện đánh dấu cộng dồn (giống nhóm Tự động):
+      rows / row_numbers -- header + các dòng bị đụng tới (bị xoá hoặc có ô đổi), giá trị GỐC; số dòng đầu vào 1-based;
+      row_status         -- "remove" (dòng bị xoá) | "" (dòng chỉ bị sửa ô);
+      cell_changed       -- True = ô đó đã đổi giá trị (cùng hình dạng với phần dữ liệu của `rows`);
+      affected_row_count / shown_count -- tổng số dòng bị đụng tới và số dòng trả về (luôn bằng nhau, giữ cho giống các preview khác).
+    Dòng được nhận ra theo chỉ số (apply_handling / drop không đánh lại chỉ số), vị trí = chỉ số đầu vào + 1."""
+    header = [str(c) for c in before.columns]
+    removed_mask = ~before.index.isin(after.index)
+    common = before.index[~removed_mask]
+    changed = pd.DataFrame(False, index=before.index, columns=before.columns)
+    if len(common):
+        b = before.loc[common].fillna("").astype(str)
+        a = after.loc[common, before.columns].fillna("").astype(str)
+        changed.loc[common] = (b != a).to_numpy()
+    affected = removed_mask | changed.any(axis=1).to_numpy()
+    positions = affected.nonzero()[0]
+    raw = before.iloc[positions].fillna("").astype(str).values.tolist()
+    return {
+        "rows": [header] + raw,
+        "row_numbers": [int(pos) + 1 for pos in positions],
+        "row_status": ["remove" if removed_mask[pos] else "" for pos in positions],
+        "cell_changed": changed.iloc[positions].to_numpy().tolist(),
+        "affected_row_count": int(len(positions)),
+        "shown_count": int(len(positions)),
+    }
+
+
 @app.route("/api/noise-tools/configured", methods=["POST"])
 @login_required
 def noise_tool_configured():
@@ -2242,7 +2270,10 @@ def noise_tool_configured():
             "rows_removed": stats["removed_row_count"],
             "cells_changed": stats["cells_changed"],
         })
-    return _noise_tool_response(new_df, stats, {"per_column": per_column_result} if per_column_result is not None else None)
+    extra = {"change_preview": _change_preview(df, new_df)}
+    if per_column_result is not None:
+        extra["per_column"] = per_column_result
+    return _noise_tool_response(new_df, stats, extra)
 
 
 if __name__ == "__main__":
