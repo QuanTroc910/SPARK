@@ -1537,3 +1537,5 @@ td .status-text.is-ok::before, td .status-text.is-error::before, td .status-text
 .cf-manual .cyd-table { width: 100%; }
 .cf-manual .cyd-table th, .cf-manual .cyd-table td { padding: 6px 10px; text-align: left; }
 .cf-manual .cyd-table th:first-child, .cf-manual .cyd-table td:first-child { width: 70px; }
+/* Cột kiểu Ngày có cả ô khuôn ngày lẫn nút «✎ Sửa tay»: cho mỗi cái 1 hàng riêng thay vì chồng lên nhau (nút bị ô khuôn ngày che mất). */
+.ft-blank-row .ft-blank-fixed { grid-row: auto; grid-column: 1 / -1; }
