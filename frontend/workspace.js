@@ -1985,7 +1985,7 @@ function renderListView() {
    lên (field column_types). Chỉ 5 kiểu Số nguyên / Số thực / Email / SĐT / Ngày có khuôn để kiểm tra. */
 const FORMAT_DTYPE_OPTIONS = [
   ["integer", "Số nguyên"], ["float", "Số thực"], ["email", "Email"], ["phone", "Số điện thoại"],
-  ["date", "Ngày tháng"], ["category", "Nhóm (không kiểm tra)"], ["text", "Văn bản (không kiểm tra)"],
+  ["date", "Ngày tháng"], ["category", "Nhóm"], ["text", "Văn bản"],
 ];
 const FORMAT_DTYPE_LABEL = Object.fromEntries(FORMAT_DTYPE_OPTIONS);
 const DEFAULT_DATE_FORMAT = "%Y-%m-%d";
