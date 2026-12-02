@@ -1354,7 +1354,7 @@ a.hm-tool:hover { background: #ebebe7; }
   .ft-blank-row, .ft-blank-head { grid-template-columns: minmax(0, 1fr) 132px 214px; }
   .ft-blank-name { grid-column: 1; flex-direction: column; flex-wrap: nowrap; align-items: stretch; justify-content: center; gap: 2px; }
   .ft-blank-whole { flex-basis: auto; }
-  .ft-blank-dtype, .ft-blank-typechip { grid-column: 2; grid-row: 1; }
+  .ft-blank-dtype { grid-column: 2; grid-row: 1; }
   .ft-blank-action { grid-column: 3; grid-row: 1; }
   .ft-blank-fixed { grid-column: 1 / 4; grid-row: 2; }
   .ft-blank-head { display: grid; }
@@ -1500,11 +1500,6 @@ td .status-text.is-ok::before, td .status-text.is-error::before, td .status-text
   display: none; grid-template-columns: minmax(0, 1fr) 132px 214px; gap: 10px; padding: 6px 14px; border-bottom: 1px solid var(--line);
   font-family: "IBM Plex Mono", monospace; font-size: 10.5px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-faint);
 }
-.ft-blank-typechip {
-  grid-column: 1; grid-row: 2; justify-self: start; display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 6px;
-  background: none; border: 0; border-bottom: 1px dashed var(--ink-faint); color: var(--ink-dim); font: inherit; font-size: 13px; cursor: pointer;
-}
-.ft-blank-typechip:hover { color: var(--signal); border-bottom-color: var(--signal); }
 .ft-blank-preview { margin: 4px 0 0; }
 
 .ft-blank-preview:not([hidden]) {
@@ -1519,5 +1514,4 @@ td .status-text.is-ok::before, td .status-text.is-error::before, td .status-text
 /* Đặt SAU các luật trên để đè đúng khi khung đủ rộng: hàng tiêu đề hiện, chip kiểu nằm cùng hàng với tên cột. */
 @container ftblank (min-width: 560px) {
   .ft-blank-head { display: grid; }
-  .ft-blank-typechip { grid-column: 2; grid-row: 1; }
 }

@@ -2104,7 +2104,7 @@ async function refreshFtBlankColumns() {
       const guessed = data.guessed_dtypes[name] || "text";
       const old = prevByName.get(name);
       const dtype = old && old.dtype !== old.guessed && st.blankInfo.blank_actions[old.dtype] ? old.dtype : guessed;
-      return { name, blanks: counts[name], guessed, dtype, action: "keep", fixedValue: "", cellValues: {}, editType: false };
+      return { name, blanks: counts[name], guessed, dtype, action: "keep", fixedValue: "", cellValues: {} };
     }).sort((a, b) => b.blanks - a.blanks); // cột nhiều ô trống nhất lên đầu (sort ổn định: bằng nhau thì giữ thứ tự cột trong file)
     st.blankBulkNote = "";
     resetBlankManual(); // bảng mới -> các dòng đã tải và lựa chọn mở bảng của đầu vào cũ không còn đúng
@@ -2119,10 +2119,7 @@ function ftBlankRowHTML(c, i) {
   const whole = state.ft.blankInfo.empty_columns.includes(c.name) ? '<span class="ft-blank-whole">cột trống hoàn toàn</span>' : "";
   const total = state.ft.blankInfo.row_count;
   const pct = total ? ` · ${(Math.round((c.blanks / total) * 1000) / 10).toLocaleString("vi-VN")}%` : "";
-  // Kiểu cột: mặc định chỉ hiện chữ nhỏ "Số nguyên ✎" (đã tự đoán); bấm ✎ hoặc khi đã đổi khỏi kiểu đoán thì mới hiện ô chọn.
-  const typeCell = c.editType || c.dtype !== c.guessed
-    ? `<select class="select ft-blank-dtype" data-role="dtype" title="Denoise đoán: ${escapeAttr(BLANK_DTYPE_LABEL[c.guessed] || c.guessed)}">${dtypeOpts}</select>`
-    : `<button type="button" class="ft-blank-typechip" data-role="dtype-edit" title="Denoise tự đoán kiểu này. Bấm để đổi nếu đoán sai.">${escapeHtml(BLANK_DTYPE_LABEL[c.dtype] || c.dtype)} <span aria-hidden="true">✎</span></button>`;
+  const typeCell = `<select class="select ft-blank-dtype" data-role="dtype" title="Denoise đoán: ${escapeAttr(BLANK_DTYPE_LABEL[c.guessed] || c.guessed)}">${dtypeOpts}</select>`;
   return `<div class="ft-coltype-row ft-blank-row${c.action !== "keep" ? " is-edited" : ""}" data-i="${i}">` +
     `<span class="ft-blank-name" title="${escapeAttr(c.name)}"><span class="ft-coltype-name">${escapeHtml(c.name)}</span><span class="ft-blank-count">${c.blanks} ô trống${pct}</span>${whole}</span>` +
     typeCell +
@@ -2158,7 +2155,7 @@ function renderFtBlanksList() {
       ? `<div class="ft-blank-tools"><button type="button" class="btn btn-ghost btn-small" data-role="suggest" title="Số: điền trung vị · Nhóm: điền giá trị phổ biến nhất · còn lại: giữ nguyên">Gợi ý tự động</button>` +
         `<select class="select ft-blank-bulk" data-role="bulk" aria-label="Áp một cách xử lý cho tất cả cột">${bulkOpts}</select>` +
         `<span class="ft-blank-bulk-note" id="ft-blank-bulk-note">${escapeHtml(st.blankBulkNote || "")}</span></div>` +
-        '<div class="ft-blank-head" aria-hidden="true"><span>Cột</span><span>Kiểu</span><span>Cách xử lý</span></div>' +
+        '<div class="ft-blank-head" aria-hidden="true"><span>Cột</span><span>Kiểu dữ liệu</span><span>Cách xử lý</span></div>' +
         `<div class="ft-coltypes-list ft-blank-list">${st.blankCols.map((c, i) => ftBlankRowHTML(c, i)).join("")}</div>`
       : '<p class="ft-coltypes-msg">Không có cột nào có ô trống.</p>');
 }
@@ -2262,7 +2259,7 @@ $("ft-blanks").addEventListener("click", (e) => {
   const st = state.ft;
   if (!st.blankCols) return;
   if (e.target.closest('[data-role="reset"]')) {
-    st.blankCols.forEach((c) => { c.dtype = c.guessed; c.action = "keep"; c.fixedValue = ""; c.cellValues = {}; c.editType = false; });
+    st.blankCols.forEach((c) => { c.dtype = c.guessed; c.action = "keep"; c.fixedValue = ""; c.cellValues = {}; });
     st.blankEditing = null;
     st.blankBulkNote = "";
     renderFtBlanks();
@@ -2274,15 +2271,6 @@ $("ft-blanks").addEventListener("click", (e) => {
     const n = st.blankCols.filter((c) => c.action !== "keep").length;
     st.blankBulkNote = n ? `Đã gợi ý cho ${n}/${st.blankCols.length} cột; cột chữ, email, số điện thoại, ngày giữ nguyên.` : "Không có cột nào gợi ý được cách điền, giữ nguyên.";
     renderFtBlanks();
-    return;
-  }
-  const typeBtn = e.target.closest('[data-role="dtype-edit"]');
-  if (typeBtn) {
-    const tc = st.blankCols[Number(typeBtn.closest(".ft-blank-row").dataset.i)];
-    tc.editType = true;
-    renderFtBlanksList();
-    const sel = $("ft-blanks").querySelector(`.ft-blank-row[data-i="${st.blankCols.indexOf(tc)}"] .ft-blank-dtype`);
-    if (sel) sel.focus();
     return;
   }
   const btn = e.target.closest('[data-role="manual-open"]');
