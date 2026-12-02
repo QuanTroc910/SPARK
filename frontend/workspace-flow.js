@@ -169,7 +169,12 @@ fileInput.addEventListener("change", () => {
   if (fileInput.files.length > 0) handleFileSelected(fileInput.files[0]);
 });
 
+const MAX_UPLOAD_BYTES = 50 * 1024 * 1024; // khớp MAX_UPLOAD_MB ở app.py
 function handleFileSelected(file) {
+  if (file.size > MAX_UPLOAD_BYTES) {
+    setStatusMessage($("upload-status"), `File quá lớn (${(file.size / 1048576).toFixed(1)} MB): tối đa 50 MB.`, "error");
+    return;
+  }
   state.selectedFile = file;
   $("dropzone-idle").hidden = true;
   $("dropzone-file").hidden = false;

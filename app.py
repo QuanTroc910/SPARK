@@ -146,6 +146,25 @@ def _load_secret_key():
 
 app.secret_key = _load_secret_key()
 
+# Giới hạn dung lượng file tải lên (50 MB): chặn file quá lớn làm treo máy / hết RAM. Chữ "tối đa 50 MB" trên giao diện
+# (workspace.html) và hằng MAX_UPLOAD_BYTES ở workspace.js / workspace-flow.js phải KHỚP con số này.
+MAX_UPLOAD_MB = 50
+app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD_MB * 1024 * 1024
+
+
+@app.before_request
+def _reject_oversized_upload():
+    """Chặn sớm theo Content-Length, TRƯỚC khi route đọc file (một số route bọc mọi lỗi đọc file thành 400 nên câu báo sẽ sai)."""
+    if request.content_length and request.content_length > app.config["MAX_CONTENT_LENGTH"]:
+        return _file_too_large(None)
+
+
+@app.errorhandler(413)
+def _file_too_large(_err):
+    """Request vượt MAX_CONTENT_LENGTH: trả JSON tiếng Việt thay vì trang lỗi HTML của Flask."""
+    return jsonify({"error": f"File quá lớn: tối đa {MAX_UPLOAD_MB} MB mỗi lần tải lên."}), 413
+
+
 # CORS: cho phép trình duyệt gọi API này dù frontend chạy ở 1 origin khác.
 # Giờ frontend đã được phục vụ CÙNG origin (xem trên) nên về lý thuyết không
 # còn bắt buộc nữa, nhưng vẫn giữ lại -- không hại gì, và lỡ có ai mở

@@ -1002,7 +1002,13 @@ function hideRawPreview(g) {
   if (g === "ft") refreshFtColumns();
   if (g === "cf") refreshCfColumns(); // bỏ file -> dropdown chọn cột không được còn cột của file cũ
 }
+const MAX_UPLOAD_BYTES = 50 * 1024 * 1024; // khớp MAX_UPLOAD_MB ở app.py
 async function handleFileSelected(g, file) {
+  if (file.size > MAX_UPLOAD_BYTES) {
+    setError($(TOOLSEC[g].error), `File quá lớn (${(file.size / 1048576).toFixed(1)} MB): tối đa 50 MB.`);
+    return;
+  }
+  setError($(TOOLSEC[g].error), "");
   if (g === "ft") clearListView(); // đầu vào đổi -> danh sách của lần chạy trước không còn đúng
   const st = state[g];
   st.selectedFile = file;

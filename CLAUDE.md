@@ -2324,6 +2324,12 @@ KHÔNG còn là luồng người dùng thấy. Việc nợ chưa làm xem mục 
     - **Đọc `inputText` ở:** `collectInput`, `ftInputSource`, `cfInputSource`, `renderPipePreview`, `pipeUsable`; kết quả đọc `currentText` ở: tải xuống, panel «Xử lý tiếp», `sendPipeToClassNoise`.
     - **Kiểm chứng (Playwright, script ngoài repo):** Xoá dòng trùng 12 dòng → bảng trái vẫn 12 sau Chạy, chạy lại vẫn 12; «Xử lý tiếp bằng» Cắt khoảng trắng → bảng trái = 10 dòng, chạy bước 2 vẫn 10, dải hiện «đã qua: Xoá dòng trùng»; Hoàn tác → về 12 dòng gốc; chuyển sang Cần cấu hình: đầu vào 10 dòng, cột đọc đúng; Cần cấu hình chạy thẳng + Áp dụng: bảng trái vẫn gốc 5 dòng; Chuyển đổi chạy thẳng: dải ẩn; 0 lỗi JS.
 
+74. **2/12/2026 — Giới hạn dung lượng file tải lên 50 MB (Quân yêu cầu; trước đó chữ "tối đa 10 MB" chỉ là chú thích, không có code chặn) — ĐÃ XONG, ĐÃ TEST (chưa commit lúc ghi):**
+    - **Backend (`app.py`):** `MAX_UPLOAD_MB = 50`, `app.config["MAX_CONTENT_LENGTH"]`; `@app.before_request` chặn sớm theo `Content-Length` (trước khi route đọc file, vì vài route bọc mọi lỗi đọc file thành 400 nên câu báo sẽ sai); `@app.errorhandler(413)` dự phòng. Cả hai trả HTTP 413 `{"error": "File quá lớn: tối đa 50 MB mỗi lần tải lên."}`. Áp dụng cho MỌI route nhận file (`/api/upload`, `/api/noise-tools/*`, `/api/convert/*`).
+    - **Giao diện:** chữ ô kéo-thả Tự động + Chuyển đổi đổi thành "tối đa 50 MB"; `workspace.js::handleFileSelected` và `workspace-flow.js::handleFileSelected` (hằng `MAX_UPLOAD_BYTES`, phải khớp `MAX_UPLOAD_MB`) báo "File quá lớn (51.0 MB): tối đa 50 MB." và KHÔNG nhận file. Ô kéo-thả của Nhãn sai và Cần cấu hình không ghi con số này (vẫn bị chặn như nhau).
+    - **Lưu ý:** giới hạn tính trên cả body request (file + trường form), không phải đúng dung lượng file; dán text qua ô «Dán text» cũng bị chặn ở 50 MB. Trước đó đã thử file 10,7 MB (200.000 dòng) chạy ổn.
+    - **Kiểm chứng:** Flask test client: file 51 MB → 413 + câu tiếng Việt ở `/api/upload`, `/api/noise-tools/remove-duplicates`, `/api/convert/delimiter`; file nhỏ vẫn 200; `tests/test_purge.py` 21 đạt; Playwright: chọn file 51 MB ở Tự động báo lỗi, không hiện bảng xem trước, 0 lỗi JS.
+
 ## Kế hoạch tiếp theo (chưa code) — THỨ TỰ đã thống nhất
 
 - [x] Tạo bộ dữ liệu lớn hơn để luyện lại 7 detector hiện có
