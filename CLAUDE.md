@@ -2365,6 +2365,8 @@ KHÔNG còn là luồng người dùng thấy. Việc nợ chưa làm xem mục 
       Bước của Cần cấu hình / Chuyển đổi (không có `view`) và trường hợp hết snapshot giữa chuỗi dài vẫn dùng đường cũ (`resetPipeToOriginal`).
     - **Kiểm chứng:** Playwright: Xoá dòng trùng → Cắt khoảng trắng → Hoàn tác = tab Xoá dòng trùng, đầu vào là file gốc 6 dòng, kết quả 6 dòng 2 dòng Xoá + nút lọc, tải xuống bật, dải đen ẩn, chain lại đúng; bộ test track vẫn đạt.
 
+79. **2/12/2026 — Nút trên dải đen nối tiếp thành ô vuông, chữ to hơn (Quân yêu cầu) — ĐÃ XONG, ĐÃ XEM ẢNH CHỤP:** `workspace.css`: `.pipeline-strip .btn-ghost.btn-small { border-radius: 0; font-size: 14px; padding: 9px 16px }` (3 nút «Tải file khác» / «Hoàn tác bước cuối» / «Bắt đầu lại từ gốc», dùng chung cả 3 nhóm tool).
+
 ## Kế hoạch tiếp theo (chưa code) — THỨ TỰ đã thống nhất
 
 - [x] Tạo bộ dữ liệu lớn hơn để luyện lại 7 detector hiện có

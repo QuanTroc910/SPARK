@@ -280,6 +280,8 @@ input[type="checkbox"] { accent-color: #111; width: 16px; height: 16px; }
 .pipeline-strip-actions { display: flex; gap: 8px; flex: 0 0 auto; }
 .pipeline-strip .btn-ghost { color: #fff; border-color: #fff; }
 .pipeline-strip .btn-ghost:hover:not(:disabled) { background: #fff; color: #111; }
+/* Nút trên dải đen nối tiếp: ô vuông (không bo tròn), chữ to hơn một chút. */
+.pipeline-strip .btn-ghost.btn-small { border-radius: 0; font-size: 14px; padding: 9px 16px; }
 
 /* ==========================================================================
    KHỐI FREE TOOLS -- bố cục 1 trang tool của CYD: đường dẫn + 3 chỉ số
