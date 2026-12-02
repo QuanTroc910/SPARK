@@ -1632,8 +1632,18 @@ def noise_tool_format_noise():
         df = _read_df_for_noise_tool(request)
         column_types = _format_column_types_from_request(df)
         action = request.form.get("action", "report")
+        # Chọn cách xử lý THEO TỪNG CỘT: field `column_actions` = JSON {cột: cách}; không gửi thì cả bảng dùng chung `action`.
+        column_actions = None
+        raw_actions = request.form.get("column_actions", "").strip()
+        if raw_actions:
+            try:
+                column_actions = json.loads(raw_actions)
+            except json.JSONDecodeError as exc:
+                raise QuickToolError(f"column_actions không phải JSON hợp lệ: {exc}")
+            if not isinstance(column_actions, dict):
+                raise QuickToolError("column_actions phải là object {tên cột: cách xử lý}")
         cell_values = None
-        if action == "fix_manual":
+        if request.form.get("cell_values", "").strip() or action == "fix_manual":
             try:
                 cell_values = json.loads(request.form.get("cell_values", "") or "[]")
             except json.JSONDecodeError as exc:
@@ -1641,8 +1651,11 @@ def noise_tool_format_noise():
             if not isinstance(cell_values, list):
                 raise QuickToolError("cell_values phải là danh sách {row, column, value}")
         mask = find_format_errors(df, column_types)
-        result_df, stats = quick_fix_format_noise(df, mask, action, cell_values=cell_values, column_types=column_types)
-        format_preview = preview_format_errors(df, mask, limit=len(df))  # ĐỦ mọi dòng có ô sai
+        result_df, stats = quick_fix_format_noise(df, mask, action, cell_values=cell_values, column_types=column_types, column_actions=column_actions)
+        # Dòng bị xoá = có ô sai ở cột chọn "Xoá cả dòng" (giao diện gạch ngang dòng đó trong bảng Kết quả).
+        remove_cols = [c for c in mask.columns if (column_actions or {}).get(str(c), action if column_actions is None else "report") == "remove_row"]
+        remove_rows = mask[remove_cols].any(axis=1).to_numpy() if remove_cols else None
+        format_preview = preview_format_errors(df, mask, limit=len(df), remove_rows=remove_rows)  # ĐỦ mọi dòng có ô sai
     except QuickToolError as exc:
         return jsonify({"error": str(exc)}), 400
     except Exception as exc:
@@ -1662,7 +1675,16 @@ def noise_tool_format_cells():
         df = _read_df_for_noise_tool(request)
         column_types = _format_column_types_from_request(df)
         mask = find_format_errors(df, column_types)
-        data = format_error_cells(df, mask, column_types, FORMAT_CELLS_LIMIT)
+        only = None
+        raw_cols = request.form.get("columns", "").strip()  # chỉ lấy ô sai của các cột này (cột chọn «Sửa tay từng ô»)
+        if raw_cols:
+            try:
+                only = json.loads(raw_cols)
+            except json.JSONDecodeError as exc:
+                raise QuickToolError(f"columns không phải JSON hợp lệ: {exc}")
+            if not isinstance(only, list):
+                raise QuickToolError("columns phải là danh sách tên cột")
+        data = format_error_cells(df, mask, column_types, FORMAT_CELLS_LIMIT, only_columns=only)
     except QuickToolError as exc:
         return jsonify({"error": str(exc)}), 400
     except Exception as exc:

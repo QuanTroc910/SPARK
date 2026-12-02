@@ -343,10 +343,17 @@ def find_format_errors(df: pd.DataFrame, column_types: dict) -> pd.DataFrame:
     return mask
 
 
-def format_error_cells(df: pd.DataFrame, mask: pd.DataFrame, column_types: dict, limit: int = 500) -> dict:
+def format_error_cells(df: pd.DataFrame, mask: pd.DataFrame, column_types: dict, limit: int = 500, only_columns=None) -> dict:
     """Danh sách TỪNG Ô sai định dạng cho bảng "Sửa tay từng ô" (theo thứ tự dòng rồi cột), tối đa `limit` ô.
       cells        -- [{row_number (số dòng GỐC, 1-based), column, value (giá trị đang sai), dtype}];
-      total_cells  -- tổng số ô sai của TOÀN BỘ file (không bị cắt bởi `limit`); shown_count -- số ô thật sự trả về."""
+      total_cells  -- tổng số ô sai của TOÀN BỘ file (không bị cắt bởi `limit`); shown_count -- số ô thật sự trả về.
+    `only_columns` (danh sách tên cột) chỉ lấy ô sai của các cột đó (cột chọn «Sửa tay từng ô»); None = mọi cột."""
+    if only_columns is not None:
+        keep = {str(c) for c in only_columns}
+        mask = mask.copy()
+        for c in mask.columns:
+            if str(c) not in keep:
+                mask[c] = False
     flags = mask.to_numpy()
     cols = [str(c) for c in df.columns]
     cells = []
@@ -364,77 +371,107 @@ def format_error_cells(df: pd.DataFrame, mask: pd.DataFrame, column_types: dict,
 
 
 def quick_fix_format_noise(
-    df: pd.DataFrame, mask: pd.DataFrame, action: str,
+    df: pd.DataFrame, mask: pd.DataFrame, action: Optional[str] = "report",
     cell_values: Optional[list] = None, column_types: Optional[dict] = None,
+    column_actions: Optional[dict] = None,
 ) -> tuple[pd.DataFrame, dict]:
-    """Áp 1 trong 4 cách lên các ô bị gắn cờ (`mask` từ `find_format_errors`):
+    """Áp cách xử lý lên các ô bị gắn cờ (`mask` từ `find_format_errors`). Có 4 cách (FORMAT_ACTIONS):
       "report"     -- chỉ báo, KHÔNG sửa gì (mặc định an toàn);
-      "clear_cell" -- đổi ô sai thành ô trống (rồi có thể điền lại bằng tool Điền/xoá ô trống);
+      "clear_cell" -- đổi ô sai thành ô trống (rồi có thể điền lại bằng tool Ô trống);
       "remove_row" -- xoá cả dòng có ít nhất 1 ô sai;
       "fix_manual" -- người dùng tự gõ giá trị đúng cho TỪNG ô sai (`cell_values` = [{row, column, value}], row = số dòng
                       gốc 1-based). Mỗi giá trị gõ vào được kiểm lại bằng đúng bộ kiểm của cột đó: còn sai định dạng, hoặc
                       ô đó không phải ô sai -> QuickToolError (không sửa gì cả, để người dùng gõ lại). Ô không gõ thì giữ nguyên.
-    stats ngoài 4 field chung còn có `flagged_cell_count`/`flagged_row_count` (số ô/dòng sai, tính trên
-    dữ liệu ĐẦU VÀO, không phụ thuộc cách xử lý); riêng "fix_manual" thêm `manual_fixed_count` (ô đã sửa tay) và
-    `still_wrong_count` (ô sai còn lại chưa sửa)."""
-    if action not in FORMAT_ACTIONS:
-        raise QuickToolError(f"action không hợp lệ: {action}")
-    row_flagged = mask.any(axis=1)
-    flagged_cells = int(mask.to_numpy().sum())
-    extra = {}
-    if action == "remove_row":
-        result = df[~row_flagged].reset_index(drop=True)
-        stats = _stats(df, result)
-    elif action == "clear_cell":
-        result = df.mask(mask, "")
-        stats = _stats(df, result, cells_changed=flagged_cells)
-    elif action == "fix_manual":
-        result = df.copy()
-        flags = mask.to_numpy()
-        cols = [str(c) for c in df.columns]
-        fixed = 0
-        seen = set()
-        for item in cell_values or []:
-            try:
-                row = int(item["row"])
-                col = str(item["column"])
-                value = str(item["value"]).strip()
-            except (KeyError, TypeError, ValueError):
-                raise QuickToolError("cell_values phải là danh sách {row, column, value}")
-            if not value:
-                continue
-            if col not in cols or not 1 <= row <= len(df):
-                raise QuickToolError(f"Ô không tồn tại: dòng {row}, cột '{col}'")
-            k = cols.index(col)
-            if not flags[row - 1][k]:
-                raise QuickToolError(f"Dòng {row}, cột '{col}' không phải ô sai định dạng nên không sửa tay được")
-            if (row, col) in seen:
-                raise QuickToolError(f"Ô dòng {row}, cột '{col}' được sửa 2 lần")
-            seen.add((row, col))
-            # Giá trị mới phải ĐÚNG khuôn của cột (cùng bộ kiểm với lúc phát hiện), không thì báo lỗi nêu rõ ô nào.
-            probe = pd.DataFrame({col: [value]})
-            if find_format_errors(probe, {col: (column_types or {}).get(col) or {}})[col].iloc[0]:
-                raise QuickToolError(f"Dòng {row}, cột '{col}': «{value}» vẫn sai định dạng, hãy gõ lại cho đúng kiểu cột.")
-            result.iat[row - 1, k] = value
-            fixed += 1
-        stats = _stats(df, result, cells_changed=fixed)
-        extra = {"manual_fixed_count": fixed, "still_wrong_count": flagged_cells - fixed}
+    Chọn cách THEO TỪNG CỘT bằng `column_actions` = {tên cột: cách}; cột không có trong dict coi là "report". Không truyền
+    `column_actions` thì cả bảng dùng chung `action` (cách cũ, kết quả y hệt trước).
+    Thứ tự: sửa tay + để trống ô sai trước, rồi xoá các dòng có ô sai ở cột chọn "remove_row" (dòng bị xoá thì không tính ô đã sửa).
+    stats ngoài 4 field chung còn có `flagged_cell_count`/`flagged_row_count` (số ô/dòng sai, tính trên dữ liệu ĐẦU VÀO,
+    không phụ thuộc cách xử lý); `manual_fixed_count` (ô đã sửa tay, khi có cột sửa tay) và `still_wrong_count` (ô sai ở cột
+    "chỉ báo"/"sửa tay" còn lại, ở dòng còn giữ)."""
+    cols = [str(c) for c in df.columns]
+    if column_actions is None:
+        if action not in FORMAT_ACTIONS:
+            raise QuickToolError(f"action không hợp lệ: {action}")
+        actions = {c: action for c in cols}
     else:
-        result = df
-        stats = _stats(df, result)
+        actions = {}
+        for c, a in column_actions.items():
+            if str(c) not in cols:
+                raise QuickToolError(f"Cột '{c}' không có trong file")
+            if a not in FORMAT_ACTIONS:
+                raise QuickToolError(f"Cách xử lý của cột '{c}' không hợp lệ: {a}")
+            actions[str(c)] = a
+    act = lambda c: actions.get(str(c), "report")
+    flags = mask.to_numpy()
+    row_flagged = mask.any(axis=1)
+    flagged_cells = int(flags.sum())
+    # Dòng bị xoá = có ô sai ở 1 cột chọn "Xoá cả dòng".
+    remove_cols = [c for c in mask.columns if act(c) == "remove_row"]
+    drop_rows = mask[remove_cols].any(axis=1).to_numpy() if remove_cols else pd.Series(False, index=mask.index).to_numpy()
+    result = df.copy()
+    changed = 0
+    # Để trống ô sai ở cột chọn "clear_cell" (bỏ ô thuộc dòng sẽ bị xoá).
+    clear_cols = [c for c in mask.columns if act(c) == "clear_cell"]
+    if clear_cols:
+        clear_mask = mask[clear_cols].copy()
+        clear_mask = clear_mask.loc[~pd.Series(drop_rows, index=mask.index)]
+        changed += int(clear_mask.to_numpy().sum())
+        sub = result[clear_cols].mask(mask[clear_cols], "")
+        for c in clear_cols:
+            result[c] = sub[c]
+    fixed = 0
+    manual_cols = [c for c in cols if act(c) == "fix_manual"]
+    seen = set()
+    for item in cell_values or []:
+        try:
+            row = int(item["row"])
+            col = str(item["column"])
+            value = str(item["value"]).strip()
+        except (KeyError, TypeError, ValueError):
+            raise QuickToolError("cell_values phải là danh sách {row, column, value}")
+        if not value:
+            continue
+        if col not in cols or not 1 <= row <= len(df):
+            raise QuickToolError(f"Ô không tồn tại: dòng {row}, cột '{col}'")
+        k = cols.index(col)
+        if col not in manual_cols:
+            raise QuickToolError(f"Cột '{col}' chưa chọn «Sửa tay từng ô» nên không sửa tay được")
+        if not flags[row - 1][k]:
+            raise QuickToolError(f"Dòng {row}, cột '{col}' không phải ô sai định dạng nên không sửa tay được")
+        if (row, col) in seen:
+            raise QuickToolError(f"Ô dòng {row}, cột '{col}' được sửa 2 lần")
+        seen.add((row, col))
+        # Giá trị mới phải ĐÚNG khuôn của cột (cùng bộ kiểm với lúc phát hiện), không thì báo lỗi nêu rõ ô nào.
+        probe = pd.DataFrame({col: [value]})
+        if find_format_errors(probe, {col: (column_types or {}).get(col) or {}})[col].iloc[0]:
+            raise QuickToolError(f"Dòng {row}, cột '{col}': «{value}» vẫn sai định dạng, hãy gõ lại cho đúng kiểu cột.")
+        result.iat[row - 1, k] = value
+        if not drop_rows[row - 1]:
+            fixed += 1
+    changed += fixed
+    if drop_rows.any():
+        result = result[~drop_rows].reset_index(drop=True)
+    stats = _stats(df, result, cells_changed=changed)
+    # Ô sai còn lại (chưa sửa): cột "chỉ báo" hoặc "sửa tay", ở dòng còn giữ, trừ ô đã sửa tay.
+    keep_cols = [c for c in mask.columns if act(c) in ("report", "fix_manual")]
+    still = int(mask[keep_cols].loc[~pd.Series(drop_rows, index=mask.index)].to_numpy().sum()) if keep_cols else 0
     stats["flagged_cell_count"] = flagged_cells
     stats["flagged_row_count"] = int(row_flagged.sum())
-    stats.update(extra)
+    if manual_cols:
+        stats["manual_fixed_count"] = fixed
+        stats["still_wrong_count"] = still - fixed
+    stats["removed_by_format_rows"] = int(drop_rows.sum())
     return result, stats
 
 
-def preview_format_errors(df: pd.DataFrame, mask: pd.DataFrame, limit: int = 100) -> dict:
+def preview_format_errors(df: pd.DataFrame, mask: pd.DataFrame, limit: int = 100, remove_rows=None) -> dict:
     """Dữ liệu cho nút "Xem các ô sai định dạng": các DÒNG có ít nhất 1 ô sai (theo thứ tự trong file,
     tối đa `limit` dòng), giá trị GỐC giữ nguyên, kèm cờ từng ô.
       rows / row_numbers   -- như `preview_trim_changes` (header + dòng; số dòng gốc 1-based);
       cell_flagged         -- True = ô đó sai định dạng (cùng hình dạng với phần dữ liệu của `rows`);
       flagged_cell_count / flagged_row_count -- thống kê TOÀN BỘ file (không bị cắt bởi `limit`);
-      column_error_counts  -- {tên cột: số ô sai} chỉ gồm cột có lỗi (giao diện hiện cạnh bảng kiểu cột)."""
+      column_error_counts  -- {tên cột: số ô sai} chỉ gồm cột có lỗi (giao diện hiện cạnh bảng kiểu cột);
+      row_status           -- "remove" nếu dòng đó bị xoá (`remove_rows` = mảng bool theo dòng đầu vào), ngược lại "" (bảng kết quả gạch ngang)."""
     row_flagged = mask.any(axis=1).to_numpy()
     positions = row_flagged.nonzero()[0]
     shown = positions[:limit]
@@ -452,6 +489,7 @@ def preview_format_errors(df: pd.DataFrame, mask: pd.DataFrame, limit: int = 100
         "flagged_row_count": int(len(positions)),
         "shown_count": int(len(shown)),
         "column_error_counts": {str(c): int(mask[c].sum()) for c in mask.columns if mask[c].any()},
+        "row_status": ["remove" if remove_rows is not None and bool(remove_rows[pos]) else "" for pos in shown],
     }
 
 

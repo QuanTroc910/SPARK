@@ -1297,22 +1297,7 @@
                nằm ngay dưới bảng dữ liệu đầu vào + cách xử lý ô sai. Bảng #ft-coltypes do workspace.js dựng
                sau khi đọc file/text (refreshFtColumnTypes), kèm khuôn ngày cho cột kiểu "Ngày tháng". -->
           <div class="convert-options" id="convert-options-format-noise" hidden>
-            <div class="ft-coltypes" id="ft-coltypes"></div>
-            <div class="field">
-              <label>Khi gặp ô sai định dạng</label>
-              <div class="ft-seg" data-seg-for="opt-format-action">
-                <button type="button" class="is-active" data-value="report">Chỉ báo, không sửa</button>
-                <button type="button" data-value="clear_cell">Để trống ô sai</button>
-                <button type="button" data-value="remove_row">Xoá cả dòng</button>
-                <button type="button" data-value="fix_manual">Sửa tay từng ô</button>
-              </div>
-              <select class="select" id="opt-format-action" hidden>
-                <option value="report">Chỉ báo, không sửa</option>
-                <option value="clear_cell">Để trống ô sai</option>
-                <option value="remove_row">Xoá cả dòng</option>
-                <option value="fix_manual">Sửa tay từng ô</option>
-              </select>
-            </div>
+            <div class="ft-coltypes ft-blanks" id="ft-coltypes"></div>
             <!-- Bảng "Sửa tay từng ô": chỉ hiện khi chọn «Sửa tay từng ô». workspace.js dựng (renderFormatManual). -->
             <div class="ft-coltypes ft-blank-manual" id="ft-format-manual" hidden></div>
           </div>
