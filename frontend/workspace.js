@@ -3018,7 +3018,8 @@ const CF_MULTI = {
     noColumns: "Không có cột Nhóm nào (cột ít giá trị khác nhau, lặp lại nhiều, vd giới tính, phòng ban).",
     noColumnsError: "Không có cột Nhóm nào để kiểm tra.",
     freeWord: "cột Nhóm",
-    preselect: true, // cách xử lý duy nhất là chuẩn hoá tự động, không xoá dữ liệu nên chọn sẵn
+    preselect: true, // cách đầu (chuẩn hoá tự động) an toàn, không mất dòng nên chọn sẵn
+    noSkip: true,    // chỉ có 2 cách: chuẩn hoá về giá trị chuẩn / xoá cả dòng, không có «Bỏ qua, giữ nguyên»
     defaults: () => ({ categories: "", threshold: IC_DEFAULT_THRESHOLD }),
     fieldsHTML: (f, i) =>
       `<div class="field"><label>Danh sách giá trị chuẩn (cách nhau bởi dấu phẩy)</label><textarea class="input" rows="2" data-field="categories" placeholder="vd: Nam, Nữ" aria-label="Danh sách giá trị chuẩn ${i + 1}">${escapeHtml(f.categories)}</textarea></div>` +
@@ -3236,7 +3237,7 @@ function renderCfMultiSummary(perColumn, tool) {
     let fixed = "";
     if (has) {
       const actionOpts = p.available_actions.map((a) => `<option value="${a}">${escapeHtml(ACTION_LABELS[a] || a)}</option>`).join("");
-      const opts = cfg.preselect ? actionOpts + '<option value="skip">Bỏ qua, giữ nguyên</option>' : '<option value="skip">— Chọn cách xử lý —</option>' + actionOpts;
+      const opts = cfg.noSkip ? actionOpts : cfg.preselect ? actionOpts + '<option value="skip">Bỏ qua, giữ nguyên</option>' : '<option value="skip">— Chọn cách xử lý —</option>' + actionOpts;
       action = `<select class="select cf-sum-action" data-role="sum-action" data-column="${escapeAttr(p.column)}" aria-label="Cách xử lý cột ${escapeAttr(p.column)}">${opts}</select>`;
       if (p.available_actions.includes("fixed_value")) {
         fixed = `<input class="input cf-sum-fixed" data-role="sum-fixed" placeholder="Giá trị điền vào các ô lỗi" aria-label="Giá trị cố định cho cột ${escapeAttr(p.column)}" hidden />`;

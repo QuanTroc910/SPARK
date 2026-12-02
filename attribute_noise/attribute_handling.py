@@ -93,7 +93,8 @@ _ACTION_TABLE[(ColumnDType.CATEGORY, NoiseType.MISSING_VALUE)] = [
     HandlingAction.FIXED_VALUE,
 ]
 _ACTION_TABLE[(ColumnDType.CATEGORY, NoiseType.INCONSISTENT_CATEGORY)] = [
-    HandlingAction.AUTO_NORMALIZE_CATEGORY,
+    HandlingAction.AUTO_NORMALIZE_CATEGORY,  # đứng đầu = mặc định an toàn (sửa về giá trị chuẩn, không mất dòng)
+    HandlingAction.REMOVE_ROW,
 ]
 
 _ACTION_TABLE[(ColumnDType.TEXT, NoiseType.WHITESPACE_NOISE)] = [
