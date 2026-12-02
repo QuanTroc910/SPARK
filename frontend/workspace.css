@@ -1450,3 +1450,39 @@ td .status-text.is-ok, td .status-text.is-error, td .status-text.is-warn {
 #panel-4-class .class-more-block .pagination { margin-top: 10px; }
 #panel-4-class .class-more-panel .class-reason-cell { white-space: normal; line-height: 1.5; }
 #panel-4-class .class-method-off { color: var(--bad-text); }
+
+/* ===== Thông báo kiểu "nhãn + nội dung" (2/12/2026) =====
+   Thay hộp xanh/đỏ/vàng nhạt + emoji: khung viền đen 1px, bên trái là ô nhãn nền đặc chữ HOA (XONG / LỖI / LƯU Ý / XÁC NHẬN),
+   bên phải là chữ đen thường -- cùng ngôn ngữ với tiêu đề khung nền đen ("Ô TRỐNG TỪNG CỘT"). Emoji bị bỏ khỏi chữ ở setStatus() /
+   setStatusMessage() và ở các chuỗi dựng sẵn. Chỉ ô nhãn mang màu của loại thông báo. */
+.status-text.is-ok, .status-text.is-error, .status-text.is-warn,
+.form-error:not(:empty), .cf-action-preview, .cf-stale-note {
+  display: flex; align-items: baseline; gap: 10px;
+  padding: 6px 10px 6px 6px; border: 1px solid #111; border-left: 1px solid #111; border-radius: 0;
+  background: #fff; color: #111; font-weight: 400;
+  font-family: "IBM Plex Sans", system-ui, sans-serif; font-size: 13px; line-height: 1.5; letter-spacing: 0;
+}
+.status-text.is-ok::before, .status-text.is-error::before, .status-text.is-warn::before,
+.form-error:not(:empty)::before, .cf-action-preview::before, .cf-stale-note::before,
+.cf-confirm-text::before, .handling-confirm-text::before {
+  flex: none; display: inline-block; padding: 2px 7px; margin-right: 10px;
+  font-family: "IBM Plex Mono", monospace; font-size: 10.5px; font-weight: 600; line-height: 1.4; letter-spacing: 0.08em;
+  text-transform: uppercase; color: #fff; background: #111;
+}
+.status-text.is-ok::before { content: "Xong"; }
+.status-text.is-error::before, .form-error:not(:empty)::before { content: "Lỗi"; background: var(--bad-line); }
+.status-text.is-warn::before, .cf-action-preview::before, .cf-stale-note::before { content: "Lưu ý"; background: var(--warn-line); color: #111; }
+.status-text.is-ok::before, .status-text.is-error::before, .status-text.is-warn::before,
+.form-error:not(:empty)::before, .cf-action-preview::before, .cf-stale-note::before { margin-right: 0; }
+.cf-confirm-text::before, .handling-confirm-text::before { content: "Xác nhận"; background: var(--bad-line); }
+/* Hộp xác nhận xoá: cùng khung viền đen. */
+.cf-confirm, .handling-confirm { background: #fff; border: 1px solid #111; border-radius: 0; padding: 10px 12px 10px 8px; }
+.cf-confirm-text { color: #111; font-weight: 400; }
+.handling-confirm-text { color: #111; }
+/* Trong ô bảng (vd "Đã đổi nhãn" từng dòng) chỉ đổi màu chữ, không dựng khung / nhãn. */
+td .status-text.is-ok, td .status-text.is-error, td .status-text.is-warn {
+  display: inline; padding: 0; border: 0; background: none; font-size: inherit; font-weight: 600;
+}
+td .status-text.is-ok { color: var(--ok-text); } td .status-text.is-error { color: var(--bad-text); } td .status-text.is-warn { color: var(--warn-text); }
+td .status-text.is-ok::before, td .status-text.is-error::before, td .status-text.is-warn::before { content: none; }
+.status-text.is-ok:empty, .status-text.is-error:empty, .status-text.is-warn:empty, .cf-action-preview:empty, .cf-stale-note:empty { display: none; }

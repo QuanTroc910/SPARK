@@ -2311,6 +2311,12 @@ KHÔNG còn là luồng người dùng thấy. Việc nợ chưa làm xem mục 
     - **GIỮ (có thông tin động / báo lỗi):** cảnh báo bước chuẩn bị, "trùng dòng X", "bị loại khỏi bộ kết hợp", "cột chữ, chưa hỗ trợ", `upload-notice` (mất kết nối), chữ nhỏ trong ô kéo-thả file và `ws-auth-hint`, ghi chú "hiện N dòng đầu" của Điền/Sửa tay, `cf-value-more`, dòng "(chọn file hoặc dán text trước…)", và các `ft-table-note` dưới bảng.
     - **Kiểm chứng:** `node --check`; Playwright mở 7 tool (Ô trống, Giá trị bất thường, Ngoài khoảng, Không nhất quán, Biểu thức, Sai định dạng, Cắt khoảng trắng): không còn hint nào hiện, 0 lỗi JS.
 
+72. **2/12/2026 — Thông báo kiểu "nhãn + nội dung" thay hộp màu + emoji (Quân yêu cầu, phương án 1) — ĐÃ XONG, ĐÃ XEM ẢNH CHỤP (chưa commit lúc ghi):**
+    - **Nguồn gốc:** hộp "✅ đã xoá 8 dòng (313 → 305)" nền xanh lá nhạt + emoji trông "giống AI". Đổi sang khung viền đen 1px, bên trái ô nhãn nền đặc chữ HOA mono (XONG đen / LỖI đỏ / LƯU Ý vàng / XÁC NHẬN đỏ), bên phải chữ đen thường — cùng ngôn ngữ với tiêu đề khung nền đen.
+    - **Áp dụng cho:** `.status-text.is-ok|is-error|is-warn`, `.form-error`, `.cf-action-preview` ("Sẽ xoá N dòng…"), `.cf-stale-note`, hộp xác nhận `.cf-confirm` / `.handling-confirm`. Nhãn vẽ bằng CSS `::before` (cuối `workspace.css`), nên chữ nhãn không nằm trong JS. Trong ô bảng (`td`) chỉ đổi màu chữ.
+    - **JS:** `setStatus()` (workspace.js, qua `stripLeadEmoji`) và `setStatusMessage()` (workspace-flow.js) bỏ emoji ✅ ⚠ ❌ đứng đầu chữ; `setStatus` viết hoa chữ đầu. Đã bỏ emoji ở `chDoneText`, "Sẽ …" / "Bỏ toàn bộ…" của hộp xác nhận Nhãn sai, `class-warn-line`, `hint-note` cảnh báo chuẩn bị, `cf-stale-note`.
+    - **Chưa đổi:** `#class-warning-card` (khung cảnh báo nhiều dòng của Nhãn sai, vẫn nền vàng nhạt), `.cf-live` (dòng ✓/✗ kiểm tra khi gõ), `.cf-sum-warn` / `.cf-expr-warn`, `.cf-confirm`-kiểu khác nếu có.
+
 ## Kế hoạch tiếp theo (chưa code) — THỨ TỰ đã thống nhất
 
 - [x] Tạo bộ dữ liệu lớn hơn để luyện lại 7 detector hiện có

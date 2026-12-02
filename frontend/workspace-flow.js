@@ -307,7 +307,7 @@ $("upload-btn").addEventListener("click", async () => {
 // trong nhóm gây ra thông báo nên người dùng không phải đóng hộp thoại nào,
 // và vẫn nhìn thấy bảng + dòng bị lỗi khi đọc.
 function setStatusMessage(el, text, kind) {
-  el.textContent = text;
+  el.textContent = String(text == null ? "" : text).replace(/^(?:✅|⚠️?|❌)\s*/u, ""); // nhãn do CSS vẽ
   el.classList.toggle("is-error", kind === "error");
   el.classList.toggle("is-ok", kind === "ok");
 }
@@ -498,7 +498,7 @@ function setClassWarnings(items) {
   }
   card.hidden = false;
   card.classList.toggle("is-bad", list.some((i) => i.level === "bad"));
-  card.innerHTML = list.map((i) => `<p class="class-warn-line">⚠️ ${escapeHtml(i.text)}</p>`).join("");
+  card.innerHTML = list.map((i) => `<p class="class-warn-line">${escapeHtml(i.text)}</p>`).join("");
 }
 
 // ---- Báo cáo bước chuẩn bị chung (cột nào bị bỏ vì luật gì, dòng bị loại/gộp, nhóm dòng mâu thuẫn) ----
@@ -579,7 +579,7 @@ function renderClassPreprocess() {
     reduction = `<h4 class="sub-title">Giảm số cột (Boruta): không áp dụng được, giữ nguyên các cột</h4>`;
   }
 
-  const warns = (pp.warnings || []).map((w) => `<p class="hint-note">⚠️ ${escapeHtml(w)}</p>`).join("");
+  const warns = (pp.warnings || []).map((w) => `<p class="hint-note">${escapeHtml(w)}</p>`).join("");
 
   card.innerHTML = `
     <h3 class="sub-title">Bước chuẩn bị dữ liệu (dùng chung cho mọi phương pháp)</h3>
@@ -1046,9 +1046,9 @@ function chRowOptions(f, current) {
     .join("");
 }
 function chDoneText(d) {
-  if (d.action === "remove_row") return "✅ Đã xoá dòng";
-  if (d.action === "relabel") return `✅ Đã đổi nhãn → «${escapeHtml(d.newLabel)}»`;
-  return "✅ Đã giữ nguyên";
+  if (d.action === "remove_row") return "Đã xoá dòng";
+  if (d.action === "relabel") return `Đã đổi nhãn → «${escapeHtml(d.newLabel)}»`;
+  return "Đã giữ nguyên";
 }
 function chRenderTable() {
   const all = chFiltered();
@@ -1260,7 +1260,7 @@ function chShowConfirm(p, rows, sig) {
   const summary = [];
   if (p.rows_removed > 0) summary.push(`xoá <strong>${chNum(p.rows_removed)}</strong> dòng (${chNum(p.rows_before)} → ${chNum(p.rows_after)} dòng)`);
   if (p.labels_changed > 0) summary.push(`đổi nhãn <strong>${chNum(p.labels_changed)}</strong> dòng`);
-  lines.push(`⚠ Sẽ ${summary.join(" và ")}.`);
+  lines.push(`Sẽ ${summary.join(" và ")}.`);
   const dirs = Object.entries(p.relabel_directions);
   const rem = Object.entries(p.removed_by_label);
   dirs.forEach(([k, v]) => {
@@ -1364,7 +1364,7 @@ $("ch-reset-btn").addEventListener("click", () => {
   if (classHandling.busy) return;
   const box = $("ch-reset-confirm");
   box.innerHTML = `
-    <span class="handling-confirm-text">⚠ Bỏ toàn bộ <strong>${classHandling.history.entries.length}</strong> bước xử lý và quay về dữ liệu gốc đã tải lên?</span>
+    <span class="handling-confirm-text">Bỏ toàn bộ <strong>${classHandling.history.entries.length}</strong> bước xử lý và quay về dữ liệu gốc đã tải lên?</span>
     <button type="button" class="btn btn-danger btn-small" id="ch-reset-yes">Xác nhận</button>
     <button type="button" class="btn btn-ghost btn-small" id="ch-reset-no">Huỷ</button>`;
   box.hidden = false;

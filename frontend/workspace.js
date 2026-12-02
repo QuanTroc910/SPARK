@@ -38,8 +38,13 @@ function escapeHtml(s) {
 
 // Hàm dùng CHUNG cho cả 2 khối (tham số hoá bằng phần tử DOM cụ thể, thay vì
 // tự tìm ID bên trong -- tránh phải viết 2 bản y hệt cho 2 khối).
+// Bỏ emoji ✅ ⚠ ❌ đứng đầu chữ: nhãn XONG / LỖI / LƯU Ý do CSS vẽ (.status-text::before).
+const stripLeadEmoji = (t) => {
+  const s = String(t == null ? "" : t).replace(/^(?:✅|⚠️?|❌)\s*/u, "");
+  return s.charAt(0).toUpperCase() + s.slice(1); // chữ đầu viết hoa cho đứng cạnh ô nhãn
+};
 function setStatus(el, text, cls) {
-  el.textContent = text;
+  el.textContent = stripLeadEmoji(text);
   el.className = "status-text" + (cls ? ` ${cls}` : "");
 }
 function setError(el, message) {
@@ -3336,7 +3341,7 @@ function cfCheckStale() {
   note.hidden = !stale;
   if (stale) {
     hideCfConfirm(); // số liệu trong hộp xác nhận là của cấu hình cũ
-    note.textContent = "⚠ Cấu hình hoặc dữ liệu đã đổi so với lần Phát hiện cuối. Bấm «Phát hiện» lại trước khi Áp dụng.";
+    note.textContent = "Cấu hình hoặc dữ liệu đã đổi so với lần Phát hiện cuối. Bấm «Phát hiện» lại trước khi Áp dụng.";
     btn.disabled = true;
   } else if (state.cf.stale) {
     btn.disabled = false; // chỉ mở lại khi chính mình đã khoá (không đụng nút lúc đang chờ server trả lời)
