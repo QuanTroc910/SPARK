@@ -365,7 +365,7 @@
         <span class="ft-crumb"><a href="#" data-section="home">Trang chủ</a><i>/</i><b>Hướng dẫn</b></span>
         <span class="ft-meta">
           <span>Đọc trong<strong>≈ 5 phút</strong></span>
-          <span>Cập nhật<strong>11 / 2026</strong></span>
+          <span>Cập nhật<strong>12 / 2026</strong></span>
         </span>
       </div>
       <section class="tx-hero">
@@ -379,10 +379,10 @@
           <rect x="220" y="30" width="170" height="200" fill="none" stroke="#111" stroke-width="1" stroke-dasharray="4 3"/>
           <line x1="210" y1="20" x2="210" y2="240" stroke="#111" stroke-width="1"/>
           <text x="48" y="62" font-family="IBM Plex Mono" font-size="9" fill="#111">01 BẮT ĐẦU NHANH</text>
-          <text x="48" y="86" font-family="IBM Plex Mono" font-size="9" fill="#111">02 FREE TOOLS</text>
-          <text x="48" y="110" font-family="IBM Plex Mono" font-size="9" fill="#111">03 CONVERT</text>
+          <text x="48" y="86" font-family="IBM Plex Mono" font-size="9" fill="#111">02 TỰ ĐỘNG</text>
+          <text x="48" y="110" font-family="IBM Plex Mono" font-size="9" fill="#111">03 CHUYỂN ĐỔI</text>
           <text x="48" y="134" font-family="IBM Plex Mono" font-size="9" fill="#111">04 CẦN CẤU HÌNH</text>
-          <text x="48" y="158" font-family="IBM Plex Mono" font-size="9" fill="#111">05 CLASS NOISE</text>
+          <text x="48" y="158" font-family="IBM Plex Mono" font-size="9" fill="#111">05 NHÃN SAI</text>
           <line x1="238" y1="58" x2="370" y2="58" stroke="#111" stroke-width="3"/>
           <line x1="238" y1="76" x2="340" y2="76" stroke="#111" stroke-width="3"/>
           <line x1="238" y1="94" x2="356" y2="94" stroke="#111" stroke-width="3"/>
@@ -435,7 +435,7 @@
           <section class="tx-section" id="guide-02">
             <h2 class="tx-h2"><span>02</span>Chuẩn bị file</h2>
             <ul class="tx-list">
-              <li>Dùng file CSV hoặc Excel (.xlsx, .xls). Riêng Chuyển đổi JSON → CSV nhận .json và .jsonl.</li>
+              <li>Dùng file CSV hoặc Excel (.xlsx, .xls), tối đa 50 MB mỗi lần tải lên. Riêng Chuyển đổi JSON → CSV nhận .json và .jsonl.</li>
               <li>Dòng đầu tiên phải là tên cột.</li>
               <li>CSV nên lưu bằng mã UTF-8 để chữ có dấu không bị lỗi.</li>
               <li>Denoise đọc mọi giá trị dưới dạng chữ, nên "007" vẫn là "007", không bị đổi thành 7.</li>
@@ -446,10 +446,10 @@
             <h2 class="tx-h2"><span>03</span>Tự động</h2>
             <p>Nhóm này không cần khai cột hay tham số. Chọn file, chỉnh vài tuỳ chọn, bấm <b>Chạy</b>.</p>
             <ul class="tx-list">
-              <li><b>Xoá dòng trùng:</b> để trống ô "Chỉ so theo các cột này" thì so cả dòng, hoặc gõ tên cột (vd <code>email</code>). Chọn giữ bản đầu tiên hay cuối cùng. Chạy xong, bảng Kết quả liệt kê các dòng trùng: "Giữ" hoặc "Xoá".</li>
-              <li><b>Cắt khoảng trắng:</b> khoảng trắng đầu/cuối luôn được cắt. Tick thêm "Gộp khoảng trắng lặp lại" nếu cần. Bấm "Xem các ô đã sửa" để xem ô nào thay đổi.</li>
-              <li><b>Ô trống:</b> bảng liệt kê các cột có ô trống. Mỗi cột chọn một cách: Giữ nguyên, Điền từ ô phía trên, Điền tay từng ô, Điền trung bình / trung vị / KNN (cột số), Điền giá trị phổ biến nhất (cột nhóm) hoặc Xoá cả dòng. Cột để "Giữ nguyên" không bị đụng tới.</li>
-              <li><b>Sai định dạng:</b> Denoise đoán kiểu từng cột và hiện trong bảng "Kiểu dữ liệu từng cột", đoán sai thì chọn lại. Sau đó chọn "Chỉ báo", "Để trống ô sai" hoặc "Xoá cả dòng" rồi Chạy.</li>
+              <li><b>Xoá dòng trùng:</b> để trống ô "Chỉ so theo các cột này" thì so cả dòng, hoặc gõ tên cột (vd <code>email</code>). Chọn giữ bản đầu tiên hay cuối cùng. Chạy xong, bảng Kết quả hiện đủ mọi dòng của file; dòng trùng ghi "Giữ" hoặc "Xoá".</li>
+              <li><b>Cắt khoảng trắng:</b> khoảng trắng đầu/cuối luôn được cắt. Tick thêm "Gộp khoảng trắng lặp lại" nếu cần. Ô đã sửa được tô nền trong bảng Kết quả, kèm "trước → sau".</li>
+              <li><b>Ô trống:</b> bảng liệt kê các cột có ô trống. Mỗi cột chọn một cách: Giữ nguyên, Điền từ ô phía trên, Điền tay từng ô, Điền trung bình / trung vị / KNN (cột số), Điền giá trị phổ biến nhất (cột nhóm) hoặc Xoá cả dòng. Cột để "Giữ nguyên" không bị đụng tới. Có sẵn nút "Gợi ý tự động" và ô "Áp cho tất cả cột…".</li>
+              <li><b>Sai định dạng:</b> Denoise đoán kiểu từng cột trong bảng "Sai định dạng từng cột", đoán sai thì chọn lại. Bấm Chạy lần đầu để xem mỗi cột có bao nhiêu ô sai. Sau đó chọn cách xử lý cho từng cột (mặc định "Giữ nguyên"): Để trống ô sai, Xoá cả dòng hoặc Sửa tay từng ô, rồi Chạy lần nữa.</li>
             </ul>
             <div class="tx-note"><span class="tx-note-tag">Mẹo</span><p>Thứ tự gợi ý: Cắt khoảng trắng, Sai định dạng, Ô trống, cuối cùng Xoá dòng trùng. Làm sạch trước thì việc so khớp dòng trùng mới chính xác.</p></div>
           </section>
@@ -474,11 +474,11 @@
               <li><b>Chọn cách xử lý</b> cho từng cột rồi bấm <b>Áp dụng</b>. Cột để "— Chọn cách xử lý —" thì không bị đụng tới. Nếu có xoá dòng, Denoise báo trước số dòng và hỏi xác nhận.</li>
             </ol>
             <ul class="tx-list">
-              <li><b>Ngoài khoảng:</b> gõ giá trị nhỏ nhất và lớn nhất hợp lệ (vd tuổi từ 18 đến 65). Có thể kéo về biên, điền lại hoặc xoá dòng.</li>
-              <li><b>Giá trị bất thường:</b> chọn IQR và / hoặc Z-score (mặc định 1.5 và 3). Cột mà đa số ô cùng một giá trị sẽ có cảnh báo vàng.</li>
-              <li><b>Không nhất quán:</b> gõ danh sách giá trị chuẩn, cách nhau bởi dấu phẩy (vd <code>Nam, Nữ</code>). Các biến thể như "nam", " NAM " được đưa về giá trị chuẩn.</li>
-              <li><b>Quy tắc liên cột, tab Biểu thức:</b> bấm tên cột và các nút để ghép điều kiện mọi dòng phải thoả, vd <code>tuoi &gt;= 18 và tuoi &lt;= 65</code> hoặc <code>phong_ban = "Sales" =&gt; luong &gt;= 10000000</code> (nút "thì =&gt;" nghĩa là "nếu … thì …"). Dòng chữ xanh hoặc đỏ dưới ô cho biết biểu thức đúng hay sai ngay khi gõ.</li>
+              <li><b>Ngoài khoảng:</b> gõ giá trị nhỏ nhất và lớn nhất hợp lệ (vd tuổi từ 18 đến 65). Có thể kéo về biên, điền lại, điền tay từng ô hoặc xoá dòng.</li>
+              <li><b>Giá trị bất thường:</b> chọn IQR và / hoặc Z-score (mặc định 1.5 và 3). Cột mà đa số ô cùng một giá trị sẽ có cảnh báo vàng. Cũng có thể điền tay từng ô.</li>
+              <li><b>Không nhất quán:</b> gõ danh sách giá trị chuẩn, cách nhau bởi dấu phẩy (vd <code>Nam, Nữ</code>). Các biến thể như "nam", " NAM " được đưa về giá trị chuẩn, hoặc chọn xoá cả dòng.</li>
               <li><b>Quy tắc liên cột, tab Phụ thuộc hàm:</b> chọn cột xác định A và các cột phụ thuộc (vd mã nhân viên → tên). Denoise gợi ý ô nào nghi sai, rồi bạn chọn sửa về giá trị phổ biến, xoá dòng nghi sai, xoá cả dòng hoặc giữ nguyên.</li>
+              <li><b>Quy tắc liên cột, tab Biểu thức:</b> bấm tên cột và các nút để ghép điều kiện mọi dòng phải thoả, vd <code>tuoi &gt;= 18 và tuoi &lt;= 65</code> hoặc <code>phong_ban = "Sales" =&gt; luong &gt;= 10000000</code> (nút "thì =&gt;" nghĩa là "nếu … thì …"). Dòng chữ xanh hoặc đỏ dưới ô cho biết biểu thức đúng hay sai ngay khi gõ.</li>
             </ul>
             <div class="tx-note"><span class="tx-note-tag">Lưu ý</span><p>Nếu bạn đổi cấu hình sau khi Phát hiện, nút Áp dụng bị khoá cho tới khi bấm Phát hiện lại.</p></div>
           </section>
@@ -497,8 +497,9 @@
           <section class="tx-section" id="guide-07">
             <h2 class="tx-h2"><span>07</span>Nối tiếp và hoàn tác</h2>
             <ul class="tx-list">
-              <li>Chạy xong, kết quả trở thành đầu vào cho tool kế tiếp. Bấm một mục trong "Xong · xử lý tiếp bằng" để chuyển tool mà không phải tải file lại; bấm "Nhãn sai" để đưa kết quả sang tìm nhãn sai.</li>
-              <li>Dải đen phía trên ghi các bước đã qua, kèm 3 nút: "Tải file khác", "Hoàn tác bước cuối" (lùi tối đa 5 bước) và "Bắt đầu lại từ gốc".</li>
+              <li>Chạy xong, bảng Đầu vào vẫn giữ file gốc. Muốn làm tiếp trên kết quả thì bấm một mục trong "Xong · xử lý tiếp bằng"; bấm "Nhãn sai" để đưa kết quả sang tìm nhãn sai. Chuyển tool bằng menu trên cùng mà chưa bấm nút này thì tool mới vẫn chạy trên file gốc.</li>
+              <li>Khi nối tiếp, bảng Kết quả cộng dồn việc các bước đã làm (dòng xoá gạch ngang, ô sửa tô nền) và có hàng nút lọc: Tất cả, Dữ liệu sạch, Dòng đã xoá, từng loại lỗi. Nhóm Tự động và Cần cấu hình mỗi nhóm giữ file riêng.</li>
+              <li>Dải đen phía trên ghi các bước đã qua, kèm 3 nút: "Tải file khác", "Hoàn tác bước cuối" (lùi tối đa 5 bước, trả lại đúng màn hình của bước đó) và "Bắt đầu lại từ gốc".</li>
               <li>File gốc không bị đụng tới. "Tải xuống CSV" luôn lấy kết quả mới nhất.</li>
             </ul>
           </section>
@@ -513,7 +514,7 @@
               <dt>Nút Áp dụng bị mờ?</dt>
               <dd>Bạn đã đổi cấu hình hoặc dữ liệu sau lần Phát hiện cuối. Bấm Phát hiện lại.</dd>
               <dt>File của tôi lưu ở đâu?</dt>
-              <dd>Chỉ trong bộ nhớ server lúc đang xử lý, không ghi ra đĩa. Chỉ tài khoản được lưu lâu dài.</dd>
+              <dd>Chỉ trong bộ nhớ server lúc đang xử lý, và tự xoá sau 60 phút không dùng. Chỉ tài khoản được lưu lâu dài.</dd>
               <dt>Mở trực tiếp file HTML được không?</dt>
               <dd>Không. Chạy <code>python3 app.py</code> rồi mở <code>http://localhost:5000</code>.</dd>
             </dl>
@@ -580,11 +581,12 @@
         <article class="tx-content">
           <section class="tx-section" id="sec-01">
             <h2 class="tx-h2"><span>01</span>File của bạn đi đâu</h2>
-            <p>File được đọc vào bộ nhớ của backend, không ghi ra đĩa và không gửi tới dịch vụ bên ngoài.</p>
+            <p>File được đọc vào bộ nhớ của backend (nếu có ghi tạm ra đĩa thì xoá ngay sau khi đọc) và không gửi tới dịch vụ bên ngoài.</p>
             <ul class="tx-list">
               <li>Bản gốc không bao giờ bị sửa.</li>
               <li>Tự động và Chuyển đổi không giữ lại gì sau khi trả kết quả.</li>
               <li>Khởi động lại server là file trong bộ nhớ biến mất.</li>
+              <li>File không được dùng trong 60 phút thì tự bị xoá khỏi bộ nhớ. Mỗi lần tải lên tối đa 50 MB.</li>
             </ul>
           </section>
           <section class="tx-section" id="sec-02">
@@ -610,7 +612,7 @@
           <section class="tx-section" id="sec-06">
             <h2 class="tx-h2"><span>06</span>Giới hạn đã biết</h2>
             <ul class="tx-list">
-              <li>Khởi động lại server thì mọi người phải đăng nhập lại.</li>
+              <li>Khoá phiên lưu trong file trên server nên đăng nhập giữ qua lần khởi động lại; xoá file đó hoặc đổi <code>SPARK_SECRET_KEY</code> thì mọi người bị đăng xuất.</li>
               <li>Chưa có quên mật khẩu, xác thực email hay giới hạn số lần đăng nhập sai.</li>
               <li>Chạy cục bộ chưa có HTTPS. Đưa lên mạng cần đặt sau reverse proxy có TLS.</li>
             </ul>
@@ -627,7 +629,7 @@
       <div class="ft-topbar">
         <span class="ft-crumb"><a href="#" data-section="home">Trang chủ</a><i>/</i><b>Quyền riêng tư</b></span>
         <span class="ft-meta">
-          <span>Cập nhật<strong>11 / 2026</strong></span>
+          <span>Cập nhật<strong>12 / 2026</strong></span>
           <span>Tracker<strong>0</strong></span>
         </span>
       </div>
@@ -671,7 +673,7 @@
             <h2 class="tx-h2"><span>02</span>File bạn tải lên</h2>
             <p>File chỉ nằm trong bộ nhớ backend khi đang xử lý, chỉ tài khoản của bạn truy cập được.</p>
             <ul class="tx-list">
-              <li>Khởi động lại server là file biến mất.</li>
+              <li>Khởi động lại server, hoặc 60 phút không dùng, là file biến mất.</li>
               <li>Khi tìm nhãn sai, Denoise huấn luyện mô hình trên dữ liệu của bạn và bỏ mô hình ngay sau khi trả kết quả.</li>
             </ul>
           </section>
@@ -687,7 +689,7 @@
           <section class="tx-section" id="priv-05">
             <h2 class="tx-h2"><span>05</span>Xoá dữ liệu</h2>
             <ul class="tx-list">
-              <li><b>File</b>: khởi động lại server là mất hết.</li>
+              <li><b>File</b>: tự xoá sau 60 phút không dùng, hoặc mất hết khi khởi động lại server.</li>
               <li><b>Tài khoản</b>: chưa có nút tự xoá, người quản trị xoá trong SQLite.</li>
             </ul>
           </section>
@@ -696,13 +698,8 @@
     </div>
 
     <!-- ============================================================
-         KHỐI: CLASS NOISE -- 4 bước (Tải file / Nhãn & đặc trưng /
-         Kết quả / Xử lý), chạy bằng workspace-flow.js (bản sao script.js, hướng
-         cố định = "class"). Nhánh Attribute Noise của luồng cũ KHÔNG còn dùng
-         (đã thay bằng 4 tool "Cần cấu hình" ở #section-config) -- các khối
-         #panel-N-attribute vẫn còn trong HTML vì workspace-flow.js gắn listener
-         theo id lúc nạp, nhưng luôn bị ẩn (toggleStepNDirection()). Khối này
-         CẦN đăng nhập.
+         KHỐI: NHÃN SAI (class noise) -- 4 bước (Tải file / Nhãn & đặc trưng /
+         Kết quả / Xử lý), chạy bằng workspace-flow.js. Khối này CẦN đăng nhập.
          ============================================================ -->
     <div id="section-class-noise" hidden>
       <div class="ft-topbar">
@@ -989,7 +986,7 @@
           <div class="ft-panel-body">
             <ul class="tx-list pf-list">
               <li>Đăng xuất là xoá phiên ngay.</li>
-              <li>Khởi động lại server thì phải đăng nhập lại.</li>
+              <li>Đăng nhập giữ qua lần khởi động lại server.</li>
               <li>Chưa có nút tự xoá tài khoản.</li>
             </ul>
             <div class="panel-actions">

@@ -327,7 +327,7 @@ const state = {
   // cf thêm: columns/guessed đọc từ /api/noise-tools/inspect, detect = kết quả nhịp "Phát hiện".
   cf: { tool: "out-of-range", inputMode: "file", selectedFile: null, rawPreviewActive: false, filePreview: null, columns: [], guessed: {}, detect: null,
         // Rule liên cột: kiểu rule đang chọn + nội dung ô Biểu thức (giữ lại khi dựng lại form do đổi file / đọc lại cột, đỡ phải gõ lại)
-        ruleType: "expression", expr: { text: "", dateFormat: "", tolerance: "0.01" },
+        ruleType: "functional_dependency", expr: { text: "", dateFormat: "", tolerance: "0.01" },
         // "Chip giá trị" của ô Biểu thức: columnValues = {tên cột: {values:[{value,count}], more}} backend trả cho cột Nhóm (chữ ít giá trị khác nhau);
         // valueCol = cột vừa bấm chip, đang hiện giá trị của nó ("" = ẩn).
         columnValues: {}, valueCol: "",
@@ -2957,13 +2957,13 @@ function cfDefaultDtype(column, allowed) {
 }
 // 2 kiểu rule liên cột trong giao diện Denoise. "Biểu thức" gộp So sánh + Công thức + Nếu–thì cũ (nếu–thì = toán tử kéo theo `=>`, có nút THÌ =>).
 // Backend còn nhận thêm rule_type if_then (cùng bộ máy với Biểu thức); 3 kiểu cũ compare/formula/conditional đã xoá (CLAUDE.md mục 63).
-const RULE_TYPES = [["expression", "Biểu thức"], ["functional_dependency", "Phụ thuộc hàm"]];
+const RULE_TYPES = [["functional_dependency", "Phụ thuộc hàm"], ["expression", "Biểu thức"]];
 function renderCfOptions() {
   const tool = state.cf.tool;
   const wrap = $("cf-options");
   if (tool === "cross-rule") {
     // Kiểu rule giữ nguyên khi dựng lại form (đổi file, đọc lại cột): đỡ bị đưa về "Biểu thức" mỗi lần.
-    const current = RULE_TYPES.some(([v]) => v === state.cf.ruleType) ? state.cf.ruleType : "expression";
+    const current = RULE_TYPES.some(([v]) => v === state.cf.ruleType) ? state.cf.ruleType : "functional_dependency";
     wrap.innerHTML = `
       <div class="field">
         <label>Kiểu quy tắc</label>

@@ -2389,6 +2389,10 @@ KHÔNG còn là luồng người dùng thấy. Việc nợ chưa làm xem mục 
     - Bỏ khung «Sửa tay · các ô sai» chung ở cuối. Cột chọn «Sửa tay từng ô» có nút «✎ Sửa tay · đã sửa k/N ô» ngay dưới dòng cột (class `.ft-blank-manual-btn`); chọn cách đó thì mở luôn bảng `Dòng | Giá trị sai | Giá trị đúng` CỦA ĐÚNG CỘT ĐÓ (`state.ft.formatEditing`, `#ft-format-manual`, nút «Đóng»), bấm nút để mở / đóng. Giá trị đã gõ (`formatEdits`) giờ được GIỮ sau khi Chạy (đầu vào không đổi).
     - Kiểm chứng: Playwright `fmt2.js` (mới vào chưa có cột cách xử lý; chạy lần 1 hiện cách xử lý + số ô sai kèm %; chọn Xoá / Để trống / Sửa tay; nút chỉ ở cột chọn sửa tay; bảng chỉ ô cột đó; chưa gõ báo lỗi; gõ 1 ô → «đã sửa 1/1»; chạy lần 2 ra 44 dòng, 2 dòng Xoá, «abc → 0911111111»; Đóng / mở lại; «Đặt lại» ẩn cột cách xử lý; 0 lỗi JS).
 
+84. **2/12/2026 — Cập nhật chữ ba trang Hướng dẫn / Bảo mật / Quyền riêng tư + vài chỉnh nhỏ (Quân yêu cầu) — ĐÃ XONG:**
+    - Chỉ sửa chữ trong `workspace.html` (+ dọn chú thích HTML cũ nhắc `#panel-N-attribute` ở khối Nhãn sai): ngày «Cập nhật 12 / 2026»; hình đầu Hướng dẫn «02 TỰ ĐỘNG / 03 CHUYỂN ĐỔI / 05 NHÃN SAI»; giới hạn 50 MB; Xoá dòng trùng / Cắt khoảng trắng / Ô trống / Sai định dạng theo giao diện mới; Ngoài khoảng + Giá trị bất thường có điền tay; Không nhất quán chỉ còn chuẩn hoá / xoá dòng; thứ tự 2 tab Quy tắc liên cột (Phụ thuộc hàm trước); mục 07 nối tiếp viết lại (đầu vào chỉ đổi khi bấm «Xử lý tiếp bằng», bảng cộng dồn + nút lọc, Hoàn tác trả đúng màn hình, 2 nhóm giữ file riêng); Bảo mật / Quyền riêng tư / Hồ sơ: file tự xoá sau 60 phút không dùng, đăng nhập giữ qua lần khởi động lại (khoá phiên lưu ở `.spark_secret_key`), file ghi tạm thì xoá ngay.
+    - Cũng trong đợt commit: «Phụ thuộc hàm» đứng trước và chọn sẵn ở tool Quy tắc liên cột (`RULE_TYPES`, `state.cf.ruleType` mặc định `functional_dependency`).
+
 ## Kế hoạch tiếp theo (chưa code) — THỨ TỰ đã thống nhất
 
 - [x] Tạo bộ dữ liệu lớn hơn để luyện lại 7 detector hiện có
