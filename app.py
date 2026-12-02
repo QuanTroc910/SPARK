@@ -33,6 +33,7 @@ from attribute_noise.attribute_handling import (
     DuplicateKeep,
     HandlingAction,
     HandlingChoice,
+    _resolve_cap_bounds,
     apply_handling,
     get_available_actions,
 )
@@ -2000,8 +2001,10 @@ def _config_tool_actions(column_configs, noise_key) -> list[str]:
         return ["remove_row", "keep"]
     available = [a.value for a in get_available_actions(column_configs[0].dtype, NoiseType(noise_key))]
     # «Điền tay từng ô» (manual): tool Ngoài khoảng cho người dùng gõ giá trị riêng cho từng ô lỗi (xem phần apply bên dưới).
-    if noise_key == NoiseType.OUT_OF_RANGE.value and "fixed_value" in available:
-        available.insert(available.index("fixed_value") + 1, "manual")
+    if noise_key in (NoiseType.OUT_OF_RANGE.value, NoiseType.OUTLIER.value) and {"cap_to_range", "impute_mean"} & set(available):
+        # Cột số mới có cách này (email / ngày / chữ thì không). Đặt sau «Điền giá trị cố định» nếu có, không thì ngay trước «Giữ nguyên».
+        pos = available.index("fixed_value") + 1 if "fixed_value" in available else (available.index("keep") if "keep" in available else len(available))
+        available.insert(pos, "manual")
     return available
 
 
@@ -2029,13 +2032,17 @@ def _checked_fixed_value(column: str, dtype: ColumnDType, value) -> str:
     return text
 
 
-def _checked_manual_values(column: str, col_cfg, cell_values, findings) -> dict:
-    """Kiểm các giá trị người dùng gõ tay cho từng ô lỗi của cột `column` (cách «Điền tay từng ô» của tool Ngoài khoảng).
+def _checked_manual_values(column: str, col_cfg, cell_values, findings, df, noise_key) -> dict:
+    """Kiểm các giá trị người dùng gõ tay cho từng ô lỗi của cột `column` (cách «Điền tay từng ô» của tool Ngoài khoảng và Giá trị bất thường).
     `cell_values` = {số dòng gốc 1-based: giá trị}; ô để trống thì bỏ qua. Mỗi giá trị phải: nằm ở ô ĐANG bị gắn cờ của cột này,
-    hợp kiểu cột, và nằm trong khoảng cho phép (nếu không ô vừa sửa sẽ lại bị gắn cờ). Trả {chỉ số dòng 0-based: giá trị}."""
+    hợp kiểu cột, và nằm trong vùng bình thường, nếu không ô vừa sửa sẽ lại bị gắn cờ. Vùng bình thường lấy cùng công thức với
+    «Kéo về biên» (`_resolve_cap_bounds`): Ngoài khoảng = min–max đã khai; Giá trị bất thường = biên IQR / Z-score của cột.
+    Trả {chỉ số dòng 0-based: giá trị}."""
     if not isinstance(cell_values, dict):
         raise QuickToolError(f"Cột '{column}': chưa gõ giá trị cho ô nào.")
     flagged = {int(f.row_index) for f in findings if str(f.column) == column}
+    lower, upper = _resolve_cap_bounds(df, column, NoiseType(noise_key), col_cfg)
+    fmt = lambda v: "…" if v in (float("inf"), float("-inf")) else f"{v:.6g}"
     result = {}
     for key, value in cell_values.items():
         if value is None or str(value).strip() == "":
@@ -2048,9 +2055,8 @@ def _checked_manual_values(column: str, col_cfg, cell_values, findings) -> dict:
             raise QuickToolError(f"Cột '{column}': dòng {key} không phải ô đang bị gắn cờ.")
         text = _checked_fixed_value(column, col_cfg.dtype, value)
         number = float(text)
-        if (col_cfg.min_value is not None and number < col_cfg.min_value) or (col_cfg.max_value is not None and number > col_cfg.max_value):
-            raise QuickToolError(f"Cột '{column}', dòng {key}: giá trị {text} vẫn nằm ngoài khoảng cho phép "
-                                 f"({col_cfg.min_value if col_cfg.min_value is not None else '…'} đến {col_cfg.max_value if col_cfg.max_value is not None else '…'}).")
+        if number < lower or number > upper:
+            raise QuickToolError(f"Cột '{column}', dòng {key}: giá trị {text} vẫn nằm ngoài vùng bình thường ({fmt(lower)} đến {fmt(upper)}).")
         result[row_index] = text
     if not result:
         raise QuickToolError(f"Cột '{column}': chưa gõ giá trị cho ô nào.")
@@ -2259,7 +2265,7 @@ def noise_tool_configured():
                 if action not in _config_tool_actions([config_by_column[col]], noise_key):
                     raise QuickToolError(f"Cách xử lý không hợp lệ cho kiểu cột / loại lỗi này (cột '{col}', cách '{action}')")
                 if action == "manual":
-                    manual_edits[col] = _checked_manual_values(col, config_by_column[col], spec.get("cell_values"), findings)
+                    manual_edits[col] = _checked_manual_values(col, config_by_column[col], spec.get("cell_values"), findings, df, noise_key)
                     continue
                 fixed_value = spec.get("fixed_value")
                 if action == "fixed_value":
