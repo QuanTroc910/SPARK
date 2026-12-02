@@ -320,7 +320,9 @@ const state = {
         blankEditing: null, blankRowsCache: {}, blankErrors: {},
         // Sai định dạng · "Sửa tay từng ô": formatCells = {sig, state: loading|ready|error, data|error} (danh sách ô sai của đầu vào + kiểu cột hiện tại),
         // formatEdits = {"dòng\u0001cột": giá trị gõ}.
-        formatCells: null, formatEdits: {} },
+        formatCells: null, formatEdits: {},
+        // Sai định dạng: formatRan = đã Chạy 1 lần trên đầu vào hiện tại (lúc đó mới hiện số ô sai + cột «Cách xử lý»); formatEditing = cột đang mở bảng sửa tay; colTotal = tổng số dòng.
+        formatRan: false, formatEditing: null, colTotal: 0 },
   cv: { tool: "delimiter", inputMode: "file", selectedFile: null, rawPreviewActive: false, filePreview: null, lastResult: null },
   // cf thêm: columns/guessed đọc từ /api/noise-tools/inspect, detect = kết quả nhịp "Phát hiện".
   cf: { tool: "out-of-range", inputMode: "file", selectedFile: null, rawPreviewActive: false, filePreview: null, columns: [], guessed: {}, detect: null,
@@ -727,6 +729,7 @@ const ACTION_LABELS = {
   impute_knn: "Điền theo KNN (5 dòng giống nhất)",
   impute_mode: "Điền giá trị phổ biến nhất",
   fixed_value: "Điền giá trị cố định",
+  manual: "Điền tay từng ô",
   cap_to_range: "Kéo về biên gần nhất",
   auto_normalize_category: "Tự chuẩn hoá về giá trị chuẩn",
   auto_clean_whitespace: "Tự cắt khoảng trắng",
@@ -1570,7 +1573,7 @@ $("ft-run-btn").addEventListener("click", async () => {
     formData.append("column_actions", JSON.stringify(Object.fromEntries((cols || []).map((c) => [c.name, c.action || "report"]))));
     if (formatManualColumns().length) {
       const edits = formatEditsList();
-      if (!edits.length) return setError($(T.error), "Chưa gõ giá trị đúng cho ô nào. Gõ vào cột «Giá trị đúng» ở bảng «Sửa tay · các ô sai».");
+      if (!edits.length) return setError($(T.error), "Chưa gõ giá trị đúng cho ô nào. Bấm nút «✎ Sửa tay» ở cột đó rồi gõ vào cột «Giá trị đúng».");
       formData.append("cell_values", JSON.stringify(edits));
     }
     // Gửi kiểu từng cột người dùng đã xác nhận/sửa; không có bảng (đọc cột lỗi) thì backend tự đoán.
@@ -1603,8 +1606,9 @@ $("ft-run-btn").addEventListener("click", async () => {
   state.pipe.resultStep.view = { g: "ft", tool, status: statusFromStats(data.stats) }; // để Hoàn tác dựng lại đúng màn hình này
   renderListButton();
   if (tool === "format-noise") {
-    state.ft.formatEdits = {}; // đầu vào đã chuyển sang kết quả bước này: giá trị gõ của lần trước không còn áp dụng
-    state.ft.formatCells = null;
+    // Đầu vào không đổi sau khi Chạy (chỉ đổi khi bấm «Xử lý tiếp bằng») nên giữ các giá trị đã gõ tay; chạy xong thì hiện số ô sai + cột «Cách xử lý».
+    state.ft.formatRan = true;
+    state.ft.colTotal = data.stats ? data.stats.original_row_count : 0;
     // Hiện số ô sai cạnh từng cột trong bảng kiểu dữ liệu. countsSig = chữ ký đầu vào SAU bước này (đầu vào
     // đã chuyển sang kết quả bước này) để lần đọc lại cột ngay sau đó không xoá mất số liệu vừa có.
     const src = ftInputSource();
@@ -2049,11 +2053,13 @@ async function refreshFtColumnTypes() {
     st.colTypes = null;
     st.colState = "idle";
     st.colCounts = null;
+    st.formatRan = false; st.formatEditing = null;
     renderFtColTypes();
     return;
   }
   if (src.sig === st.colSig) return;
   st.colSig = src.sig;
+  st.formatRan = false; st.formatEditing = null; // đầu vào mới: chưa biết ô sai ở đâu, chạy 1 lần mới hiện cột «Cách xử lý»
   const seq = ++st.colSeq;
   const prev = st.colTypes;
   // Nối tiếp từ bước trước thì cột gần như không đổi: giữ bảng cũ trong lúc đọc lại cho đỡ nháy.
@@ -2106,6 +2112,37 @@ function formatManualColumns() {
 function formatManualActive() {
   return state.ft.tool === "format-noise" && formatManualColumns().length > 0;
 }
+// Cột đang mở bảng sửa tay (null nếu không có cột nào đang mở / cột đó không còn chọn «Sửa tay từng ô»).
+function formatEditingColumn() {
+  const st = state.ft;
+  return st.tool === "format-noise" && st.formatEditing && formatManualColumns().includes(st.formatEditing) ? st.formatEditing : null;
+}
+const formatEditsCount = (col) => formatEditsList().filter((e) => e.column === col).length;
+function formatManualBtnText(c) {
+  const n = (state.ft.colCounts || {})[c.name] || 0;
+  return `✎ Sửa tay · đã sửa ${formatEditsCount(c.name)}/${n} ô`;
+}
+function openFormatManual(name) {
+  state.ft.formatEditing = name;
+  refreshFormatManualButtons();
+  renderFormatManual();
+  $("ft-format-manual").scrollIntoView({ block: "nearest", behavior: "smooth" });
+}
+function closeFormatManual() {
+  state.ft.formatEditing = null;
+  refreshFormatManualButtons();
+  renderFormatManual();
+}
+function refreshFormatManualButtons() {
+  document.querySelectorAll("#ft-coltypes .ft-coltype-row").forEach((row) => {
+    const c = (state.ft.colTypes || [])[Number(row.dataset.i)];
+    const btn = row.querySelector('[data-role="manual-open"]');
+    if (!c || !btn) return;
+    btn.hidden = c.action !== "fix_manual";
+    btn.textContent = formatManualBtnText(c);
+    btn.classList.toggle("is-open", state.ft.formatEditing === c.name);
+  });
+}
 function formatEditsList() {
   return Object.entries(state.ft.formatEdits)
     .filter(([, v]) => String(v).trim())
@@ -2142,11 +2179,12 @@ async function loadFormatCells(src, sig) {
 }
 function renderFormatManual() {
   const box = $("ft-format-manual");
-  if (!formatManualActive()) { box.hidden = true; box.innerHTML = ""; return; }
+  const editing = formatEditingColumn();
+  if (!editing) { box.hidden = true; box.innerHTML = ""; return; }
   box.hidden = false;
   const st = state.ft;
   const src = ftInputSource();
-  const bar = (meta) => `<div class="ft-coltypes-bar"><span class="ft-coltypes-title">Sửa tay · các ô sai</span><span class="ft-coltypes-meta" data-role="fmt-count">${meta}</span></div>`;
+  const bar = (meta) => `<div class="ft-coltypes-bar"><span class="ft-coltypes-title">Sửa tay · ${escapeHtml(editing)}</span><span class="ft-coltypes-meta" data-role="fmt-count">${meta}</span><button type="button" class="btn btn-ghost btn-small" data-role="manual-close">Đóng</button></div>`;
   if (!src || !st.colTypes) { box.innerHTML = bar("") + '<p class="ft-coltypes-msg">Chọn file hoặc dán dữ liệu để xem các ô sai.</p>'; return; }
   const sig = formatManualSignature(src);
   if (!st.formatCells || st.formatCells.sig !== sig) {
@@ -2157,25 +2195,31 @@ function renderFormatManual() {
   if (st.formatCells.state === "loading") { box.innerHTML = bar("") + '<p class="ft-coltypes-msg">Đang tìm các ô sai định dạng…</p>'; return; }
   if (st.formatCells.state === "error") { box.innerHTML = bar("") + `<p class="ft-coltypes-msg is-error">${escapeHtml(st.formatCells.error)}</p>`; return; }
   const d = st.formatCells.data;
-  if (!d.cells.length) { box.innerHTML = bar("0 ô sai") + '<p class="ft-coltypes-msg">Không có ô nào sai định dạng theo kiểu cột đang chọn.</p>'; return; }
+  const cells = d.cells.filter((c) => c.column === editing);
+  if (!cells.length) { box.innerHTML = bar("0 ô sai") + '<p class="ft-coltypes-msg">Cột này không có ô nào sai định dạng theo kiểu đang chọn.</p>'; return; }
   const hint = d.shown_count < d.total_cells
     ? `Có ${fmtCount(d.total_cells)} ô sai, hiện ${fmtCount(d.shown_count)} ô đầu. Ô không gõ thì giữ nguyên.`
     : "Gõ giá trị đúng vào từng ô. Ô để trống thì giữ nguyên.";
-  const body = d.cells.map((c) => {
+  const body = cells.map((c) => {
     const v = st.formatEdits[formatEditKey(c.row_number, c.column)] || "";
-    return `<tr><td class="ft-manual-num">${c.row_number}</td><td>${escapeHtml(c.column)}</td><td class="is-bad" title="${escapeAttr(c.value)}">${escapeHtml(c.value) || "(trống)"}</td>` +
+    return `<tr><td class="ft-manual-num">${c.row_number}</td><td class="is-bad" title="${escapeAttr(c.value)}">${escapeHtml(c.value) || "(trống)"}</td>` +
       `<td class="is-target"><input class="input ft-manual-input" data-row="${c.row_number}" data-col="${escapeAttr(c.column)}" value="${escapeAttr(v)}" placeholder="giá trị đúng…" aria-label="Giá trị đúng cho dòng ${c.row_number}, cột ${escapeAttr(c.column)}" /></td></tr>`;
   }).join("");
-  box.innerHTML = bar(`${formatEditsList().length}/${fmtCount(d.total_cells)} ô đã sửa tay`) +
+  box.innerHTML = bar(`${formatEditsCount(editing)}/${fmtCount(cells.length)} ô đã sửa tay`) +
     `<p class="ft-coltypes-hint">${escapeHtml(hint)}</p>` +
-    `<div class="table-wrap ft-manual-wrap"><table class="results-table ft-manual-table"><thead><tr><th>Dòng</th><th>Cột</th><th>Giá trị sai</th><th class="is-target">Giá trị đúng</th></tr></thead><tbody>${body}</tbody></table></div>`;
+    `<div class="table-wrap ft-manual-wrap"><table class="results-table ft-manual-table"><thead><tr><th>Dòng</th><th>Giá trị sai</th><th class="is-target">Giá trị đúng</th></tr></thead><tbody>${body}</tbody></table></div>`;
 }
 $("ft-format-manual").addEventListener("input", (e) => {
   if (!e.target.classList.contains("ft-manual-input")) return;
   state.ft.formatEdits[formatEditKey(e.target.dataset.row, e.target.dataset.col)] = e.target.value;
   const meta = document.querySelector('#ft-format-manual [data-role="fmt-count"]');
   const d = state.ft.formatCells && state.ft.formatCells.data;
-  if (meta && d) meta.textContent = `${formatEditsList().length}/${fmtCount(d.total_cells)} ô đã sửa tay`;
+  const editing = formatEditingColumn();
+  if (meta && d && editing) meta.textContent = `${formatEditsCount(editing)}/${fmtCount(d.cells.filter((c) => c.column === editing).length)} ô đã sửa tay`;
+  refreshFormatManualButtons();
+});
+$("ft-format-manual").addEventListener("click", (e) => {
+  if (e.target.closest('[data-role="manual-close"]')) closeFormatManual();
 });
 // Sai định dạng: bảng TỪNG CỘT giống bảng «Ô trống từng cột»: tên cột (+ số ô sai sau khi chạy) | kiểu dữ liệu | cách xử lý (mặc định
 // «Giữ nguyên»); cột kiểu Ngày có thêm ô khuôn ngày ở hàng dưới. Dùng lại class .ft-blank-* của bảng Ô trống.
@@ -2184,11 +2228,15 @@ const formatActionOptionsHTML = (cur) => Object.entries(FORMAT_ACTION_LABELS).ma
 const isFtRowEdited = (c) => isFtColEdited(c) || (c.action || "report") !== "report";
 function ftColRowHTML(c, i, counts) {
   const n = counts[c.name] || 0;
+  const ran = state.ft.formatRan; // chưa Chạy lần nào thì chưa biết cột nào có ô sai: chỉ hiện tên + kiểu
+  const total = state.ft.colTotal;
+  const pct = ran && n && total ? ` · ${(Math.round((n / total) * 1000) / 10).toLocaleString("vi-VN")}%` : "";
   const opts = FORMAT_DTYPE_OPTIONS.map(([v, l]) => `<option value="${v}"${v === c.dtype ? " selected" : ""}>${l}</option>`).join("");
   return `<div class="ft-coltype-row ft-blank-row${isFtRowEdited(c) ? " is-edited" : ""}${n ? " has-errors" : ""}" data-i="${i}">` +
-    `<span class="ft-blank-name" title="${escapeAttr(c.name)}"><span class="ft-coltype-name">${escapeHtml(c.name)}</span><span class="ft-blank-count ft-coltype-count">${n ? `${n} ô sai` : ""}</span></span>` +
+    `<span class="ft-blank-name" title="${escapeAttr(c.name)}"><span class="ft-coltype-name">${escapeHtml(c.name)}</span><span class="ft-blank-count ft-coltype-count">${ran && n ? `${n} ô sai${pct}` : ""}</span></span>` +
     `<select class="select ft-blank-dtype" data-role="dtype" title="Denoise đoán: ${escapeAttr(FORMAT_DTYPE_LABEL[c.guessed] || c.guessed)}">${opts}</select>` +
-    `<select class="select ft-blank-action" data-role="action">${formatActionOptionsHTML(c.action || "report")}</select>` +
+    (ran ? `<select class="select ft-blank-action" data-role="action">${formatActionOptionsHTML(c.action || "report")}</select>` +
+      `<button type="button" class="btn btn-ghost ft-blank-fixed ft-blank-manual-btn${state.ft.formatEditing === c.name ? " is-open" : ""}" data-role="manual-open"${c.action === "fix_manual" ? "" : " hidden"}>${escapeHtml(formatManualBtnText(c))}</button>` : "") +
     `<input class="input mono ft-blank-fixed" data-role="fmt" value="${escapeAttr(c.dateFormat)}" placeholder="${DEFAULT_DATE_FORMAT}" title="Khuôn ngày (chuẩn strptime)"${c.dtype === "date" ? "" : " hidden"} />` +
     "</div>";
 }
@@ -2207,8 +2255,8 @@ function renderFtColTypesTable() {
   box.innerHTML =
     `<div class="ft-coltypes-bar"><span class="ft-coltypes-title">Sai định dạng từng cột</span><span class="ft-coltypes-meta">${st.colTypes.length} cột</span>` +
     '<button type="button" class="btn btn-ghost btn-small" data-role="reset">↺ Đặt lại</button></div>' +
-    `<div class="ft-blank-tools"><select class="select ft-blank-bulk" data-role="bulk" aria-label="Áp một cách xử lý cho tất cả cột">${bulkOpts}</select></div>` +
-    '<div class="ft-blank-head" aria-hidden="true"><span>Cột</span><span>Kiểu dữ liệu</span><span>Cách xử lý</span></div>' +
+    (st.formatRan ? `<div class="ft-blank-tools"><select class="select ft-blank-bulk" data-role="bulk" aria-label="Áp một cách xử lý cho tất cả cột">${bulkOpts}</select></div>` : "") +
+    `<div class="ft-blank-head" aria-hidden="true"><span>Cột</span><span>Kiểu dữ liệu</span>${st.formatRan ? "<span>Cách xử lý</span>" : ""}</div>` +
     `<div class="ft-coltypes-list ft-blank-list">${st.colTypes.map((c, i) => ftColRowHTML(c, i, counts)).join("")}</div>`;
 }
 // Người dùng sửa 1 cột: cập nhật trạng thái + đánh dấu "đã sửa"; số ô sai cũ không còn đúng nên xoá.
@@ -2226,6 +2274,7 @@ $("ft-coltypes").addEventListener("change", (e) => {
     const action = e.target.value;
     if (!action) return;
     state.ft.colTypes.forEach((c) => { c.action = action; });
+    state.ft.formatEditing = null;
     renderFtColTypes(); // dựng lại (đồng thời đặt lại ô «Áp cho tất cả cột…»)
     return;
   }
@@ -2235,7 +2284,9 @@ $("ft-coltypes").addEventListener("change", (e) => {
   if (e.target.dataset.role === "action") {
     c.action = e.target.value;
     row.classList.toggle("is-edited", isFtRowEdited(c));
-    renderFormatManual(); // đổi tập cột «Sửa tay» -> bảng sửa tay đổi theo (số ô sai cạnh cột giữ nguyên, không đổi kiểu cột)
+    // Chọn «Sửa tay từng ô» -> mở luôn bảng ô sai của cột đó; đổi sang cách khác thì đóng.
+    if (c.action === "fix_manual") openFormatManual(c.name);
+    else { if (state.ft.formatEditing === c.name) state.ft.formatEditing = null; refreshFormatManualButtons(); renderFormatManual(); }
     return;
   }
   if (e.target.dataset.role !== "dtype") return;
@@ -2253,9 +2304,16 @@ $("ft-coltypes").addEventListener("input", (e) => {
 });
 // «Đặt lại» = về kiểu tự đoán + mọi cột «Giữ nguyên».
 $("ft-coltypes").addEventListener("click", (e) => {
+  const open = e.target.closest('[data-role="manual-open"]');
+  if (open && state.ft.colTypes) {
+    const c = state.ft.colTypes[Number(open.closest(".ft-coltype-row").dataset.i)];
+    if (state.ft.formatEditing === c.name) closeFormatManual(); else openFormatManual(c.name);
+    return;
+  }
   if (!e.target.closest('[data-role="reset"]') || !state.ft.colTypes) return;
   state.ft.colTypes.forEach((c) => { c.dtype = c.guessed; c.dateFormat = c.guessedFmt; c.action = "report"; });
   state.ft.colCounts = null;
+  state.ft.formatRan = false; state.ft.formatEditing = null; // «Đặt lại» = như mới vào tool: ẩn cột «Cách xử lý» cho tới khi Chạy lại
   renderFtColTypes();
 });
 /* ----- Ô trống: bảng "Ô TRỐNG TỪNG CỘT" dưới bảng đầu vào -----
@@ -3199,7 +3257,8 @@ function renderCfMultiSummary(perColumn, tool) {
         `<span class="cf-sum-risk" data-role="sum-risk" hidden>Cách xử lý này sẽ sửa hoặc xoá cả giá trị có thể là dữ liệu thật.</span>`;
     }
     return `<div class="cf-sum-row${has ? " has-errors" : ""}"><span class="cf-sum-name" title="${escapeAttr(p.column)}">${escapeHtml(p.column)}</span>` +
-      `<span class="cf-sum-count">${p.findings_count} ô lỗi${has ? ` · ${p.flagged_rows_count} dòng` : ""}</span>${action}${fixed}${methods}${warn}</div>`;
+      `<span class="cf-sum-count">${p.findings_count} ô lỗi${has ? ` · ${p.flagged_rows_count} dòng` : ""}</span>${action}${fixed}${methods}${warn}` +
+      (has && p.available_actions.includes("manual") ? `<div class="cf-manual" data-role="manual-box" data-column="${escapeAttr(p.column)}" hidden></div>` : "") + "</div>";
   }).join("");
   $("cf-multi").innerHTML =
     `<div class="cf-sum"><div class="ft-coltypes-bar"><span class="ft-coltypes-title">Lỗi theo từng cột</span>` +
@@ -3236,6 +3295,31 @@ function renderCfMultiPreview() {
   if (total > 0 && n / total >= 0.2) box.classList.add("is-risk");
   box.hidden = false;
 }
+// «Điền tay từng ô» (tool Ngoài khoảng): bảng các ô đang bị gắn cờ của đúng cột đó, mỗi ô 1 ô gõ giá trị mới. Giá trị đã gõ lưu ở
+// state.cf.manual[cột] {số dòng gốc: giá trị} nên đổi qua lại cách xử lý không mất; ô để trống thì giữ nguyên. Tối đa CF_MANUAL_LIMIT ô hiện ra.
+const CF_MANUAL_LIMIT = 500;
+function renderCfManual(row, on) {
+  const box = row.querySelector('[data-role="manual-box"]');
+  if (!box) return;
+  box.hidden = !on;
+  if (!on) return;
+  const det = state.cf.detect && state.cf.detect.data;
+  const column = box.dataset.column;
+  const ci = det.columns.indexOf(column);
+  const cells = det.flagged_rows.filter((r) => (r.flagged || []).includes(column));
+  const shown = cells.slice(0, CF_MANUAL_LIMIT);
+  state.cf.manual = state.cf.manual || {};
+  const saved = (state.cf.manual[column] = state.cf.manual[column] || {});
+  const body = shown.map((r) => `<tr><td class="ft-manual-num">${r.row_number}</td><td class="ft-manual-old">${escapeHtml(r.cells[ci])}</td>` +
+    `<td class="is-target"><input class="input ft-manual-input" data-role="manual-input" data-column="${escapeAttr(column)}" data-row="${r.row_number}" value="${escapeAttr(saved[r.row_number] || "")}" placeholder="giá trị mới…" aria-label="Giá trị mới cho dòng ${r.row_number}, cột ${escapeAttr(column)}" /></td></tr>`).join("");
+  box.innerHTML = (cells.length > shown.length ? `<div class="ft-table-note">Hiện ${shown.length}/${cells.length} ô đầu.</div>` : "") +
+    `<div class="table-wrap"><table class="cyd-table"><thead><tr><th>Dòng</th><th>Giá trị hiện tại</th><th>Giá trị mới</th></tr></thead><tbody>${body}</tbody></table></div>`;
+}
+$("cf-multi").addEventListener("input", (e) => {
+  if (e.target.dataset.role !== "manual-input") return;
+  state.cf.manual = state.cf.manual || {};
+  (state.cf.manual[e.target.dataset.column] = state.cf.manual[e.target.dataset.column] || {})[e.target.dataset.row] = e.target.value;
+});
 // Chọn "điền giá trị cố định" ở 1 cột -> hiện ô nhập giá trị của đúng dòng đó (đổi cách khác thì ẩn).
 $("cf-multi").addEventListener("change", (e) => {
   if (e.target.dataset.role !== "sum-action") return;
@@ -3244,6 +3328,7 @@ $("cf-multi").addEventListener("change", (e) => {
   // Cột có cảnh báo IQR = 0: chọn cách nào thực sự đổi dữ liệu (không phải "chưa chọn"/"giữ nguyên") thì hiện dòng đỏ nhắc nguy cơ mất dữ liệu thật.
   const risk = row.querySelector('[data-role="sum-risk"]');
   if (risk) risk.hidden = e.target.value === "skip" || e.target.value === "keep";
+  renderCfManual(row, e.target.value === "manual");
   const box = row.querySelector('[data-role="sum-fixed"]');
   if (!box) return;
   box.hidden = e.target.value !== "fixed_value";
@@ -3251,6 +3336,7 @@ $("cf-multi").addEventListener("change", (e) => {
 });
 // Khối "Cách xử lý" dưới nút Phát hiện có 2 kiểu: nhiều cột (bảng tổng hợp) hoặc 1 cột/rule (1 ô chọn cách xử lý như cũ).
 function prepareCfHandling(multi, data, tool) {
+  state.cf.manual = {}; // giá trị gõ tay thuộc về lần Phát hiện trước, Phát hiện mới thì bỏ
   $("cf-handling-title").textContent = multi ? "Kết quả phát hiện theo từng cột" : "Cách xử lý mọi ô vừa bị gắn cờ";
   $("cf-multi").hidden = !multi;
   $("cf-single-handling").hidden = multi;
@@ -3774,6 +3860,11 @@ $("cf-apply-btn").addEventListener("click", async () => {
         const value = box ? box.value.trim() : "";
         if (!value) { invalid = `Cột "${column}": chưa nhập giá trị cố định.`; return; }
         spec.fixed_value = value;
+      }
+      if (sel.value === "manual") {
+        const typed = Object.entries((state.cf.manual || {})[column] || {}).filter(([, v]) => String(v).trim());
+        if (!typed.length) { invalid = `Cột "${column}": chưa gõ giá trị cho ô nào.`; return; }
+        spec.cell_values = Object.fromEntries(typed.map(([k, v]) => [k, String(v).trim()]));
       }
       actions[column] = spec;
     });

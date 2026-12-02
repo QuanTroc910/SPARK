@@ -1998,7 +1998,11 @@ def _config_tool_actions(column_configs, noise_key) -> list[str]:
         return FD_ACTIONS
     if not column_configs:
         return ["remove_row", "keep"]
-    return [a.value for a in get_available_actions(column_configs[0].dtype, NoiseType(noise_key))]
+    available = [a.value for a in get_available_actions(column_configs[0].dtype, NoiseType(noise_key))]
+    # «Điền tay từng ô» (manual): tool Ngoài khoảng cho người dùng gõ giá trị riêng cho từng ô lỗi (xem phần apply bên dưới).
+    if noise_key == NoiseType.OUT_OF_RANGE.value and "fixed_value" in available:
+        available.insert(available.index("fixed_value") + 1, "manual")
+    return available
 
 
 def _checked_fixed_value(column: str, dtype: ColumnDType, value) -> str:
@@ -2023,6 +2027,34 @@ def _checked_fixed_value(column: str, dtype: ColumnDType, value) -> str:
             raise QuickToolError(f"Giá trị cố định của cột '{column}' (kiểu số thực) phải là số, nhận được: {text}")
         return stripped
     return text
+
+
+def _checked_manual_values(column: str, col_cfg, cell_values, findings) -> dict:
+    """Kiểm các giá trị người dùng gõ tay cho từng ô lỗi của cột `column` (cách «Điền tay từng ô» của tool Ngoài khoảng).
+    `cell_values` = {số dòng gốc 1-based: giá trị}; ô để trống thì bỏ qua. Mỗi giá trị phải: nằm ở ô ĐANG bị gắn cờ của cột này,
+    hợp kiểu cột, và nằm trong khoảng cho phép (nếu không ô vừa sửa sẽ lại bị gắn cờ). Trả {chỉ số dòng 0-based: giá trị}."""
+    if not isinstance(cell_values, dict):
+        raise QuickToolError(f"Cột '{column}': chưa gõ giá trị cho ô nào.")
+    flagged = {int(f.row_index) for f in findings if str(f.column) == column}
+    result = {}
+    for key, value in cell_values.items():
+        if value is None or str(value).strip() == "":
+            continue
+        try:
+            row_index = int(key) - 1
+        except (TypeError, ValueError):
+            raise QuickToolError(f"Cột '{column}': số dòng '{key}' không hợp lệ.")
+        if row_index not in flagged:
+            raise QuickToolError(f"Cột '{column}': dòng {key} không phải ô đang bị gắn cờ.")
+        text = _checked_fixed_value(column, col_cfg.dtype, value)
+        number = float(text)
+        if (col_cfg.min_value is not None and number < col_cfg.min_value) or (col_cfg.max_value is not None and number > col_cfg.max_value):
+            raise QuickToolError(f"Cột '{column}', dòng {key}: giá trị {text} vẫn nằm ngoài khoảng cho phép "
+                                 f"({col_cfg.min_value if col_cfg.min_value is not None else '…'} đến {col_cfg.max_value if col_cfg.max_value is not None else '…'}).")
+        result[row_index] = text
+    if not result:
+        raise QuickToolError(f"Cột '{column}': chưa gõ giá trị cho ô nào.")
+    return result
 
 
 def _cells_changed_by_column(before: pd.DataFrame, after: pd.DataFrame, columns: list) -> dict:
@@ -2218,6 +2250,7 @@ def noise_tool_configured():
                 raise QuickToolError("Chưa chọn cách xử lý cho cột nào")
             config_by_column = {c.column: c for c in column_configs}
             choices = []
+            manual_edits: dict[str, dict] = {}  # {cột: {chỉ số dòng: giá trị}} của cách «Điền tay từng ô»
             for col, spec in requested.items():
                 if col not in config_by_column:
                     raise QuickToolError(f"Cột '{col}' không nằm trong cấu hình phát hiện")
@@ -2225,15 +2258,23 @@ def noise_tool_configured():
                 action = spec.get("action") or ""
                 if action not in _config_tool_actions([config_by_column[col]], noise_key):
                     raise QuickToolError(f"Cách xử lý không hợp lệ cho kiểu cột / loại lỗi này (cột '{col}', cách '{action}')")
+                if action == "manual":
+                    manual_edits[col] = _checked_manual_values(col, config_by_column[col], spec.get("cell_values"), findings)
+                    continue
                 fixed_value = spec.get("fixed_value")
                 if action == "fixed_value":
                     if fixed_value is None or str(fixed_value).strip() == "":
                         raise QuickToolError(f"Chưa nhập giá trị cố định để điền vào cột '{col}'")
                     fixed_value = _checked_fixed_value(col, config_by_column[col].dtype, fixed_value)
                 choices.append(HandlingChoice(column=col, noise_type=NoiseType(noise_key), action=HandlingAction(action), fixed_value=fixed_value))
-            new_df, _stats = apply_handling(df, column_configs, findings, choices)
+            new_df = apply_handling(df, column_configs, findings, choices)[0] if choices else df.copy()
+            # Điền tay: ghi từng giá trị đã kiểm vào đúng ô (dòng đã bị cột khác xoá thì bỏ qua).
+            for col, edits in manual_edits.items():
+                for row_index, value in edits.items():
+                    if row_index in new_df.index:
+                        new_df.at[row_index, col] = value
             rows_removed = len(df) - len(new_df)
-            changed = _cells_changed_by_column(df, new_df, [c.column for c in choices])
+            changed = _cells_changed_by_column(df, new_df, [c.column for c in choices] + list(manual_edits))
             cells_changed = sum(changed.values())
             findings_by_column = {}
             for f in findings:
@@ -2241,8 +2282,11 @@ def noise_tool_configured():
             per_column_result = [
                 {"column": c.column, "action": c.action.value, "findings_count": findings_by_column.get(c.column, 0), "cells_changed": changed[c.column]}
                 for c in choices
+            ] + [
+                {"column": col, "action": "manual", "findings_count": findings_by_column.get(col, 0), "cells_changed": changed[col]}
+                for col in manual_edits
             ]
-            applied_actions = choices[0].action.value if len(choices) == 1 else "multi"
+            applied_actions = per_column_result[0]["action"] if len(per_column_result) == 1 else "multi"
         stats = {
             "original_row_count": int(len(df)),
             "final_row_count": int(len(new_df)),

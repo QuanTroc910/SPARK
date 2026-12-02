@@ -1529,3 +1529,11 @@ td .status-text.is-ok::before, td .status-text.is-error::before, td .status-text
 .ws-filter-btn:hover { background: rgba(17, 17, 17, 0.06); }
 .ws-filter-btn.is-active { background: #111; color: #fff; }
 .ws-filter-btn.is-active b { color: #fff; }
+
+/* «Điền tay từng ô» của tool Ngoài khoảng: bảng gõ giá trị mới nằm dưới dòng cột, trải hết bề ngang. */
+.cf-sum-row .cf-manual { grid-column: 1 / -1; }
+.cf-sum-row .cf-manual .table-wrap { max-height: 320px; overflow: auto; }
+.cf-manual .ft-manual-old { font-family: var(--mono, monospace); color: var(--bad-text, #b3261e); }
+.cf-manual .cyd-table { width: 100%; }
+.cf-manual .cyd-table th, .cf-manual .cyd-table td { padding: 6px 10px; text-align: left; }
+.cf-manual .cyd-table th:first-child, .cf-manual .cyd-table td:first-child { width: 70px; }
