@@ -28,6 +28,7 @@ import re
 from dataclasses import dataclass
 from typing import Optional
 
+import numpy as np
 import pandas as pd
 
 from .attribute_handling import (
@@ -587,17 +588,28 @@ _BLANK_IMPUTE_ACTIONS = {
 }
 
 
+# Tổng số ô trống tối đa mà blank_column_summary còn liệt kê số dòng (ngoài mức này chỉ trả số đếm).
+BLANK_ROW_LIST_LIMIT = 500_000
+
+
 def blank_column_summary(df: pd.DataFrame) -> dict:
     """Dữ liệu cho bảng "Ô trống từng cột" (route inspect, khi giao diện hỏi): số ô trống mỗi cột, số dòng trống hoàn
     toàn, danh sách cột trống hoàn toàn, và cách xử lý hợp lệ theo từng kiểu cột."""
     mask = blank_mask(df)
     has_data = len(df) > 0 and len(df.columns) > 0
-    return {
+    summary = {
         "blank_counts": {str(c): int(mask[c].sum()) for c in mask.columns},
         "empty_row_count": int(mask.all(axis=1).sum()) if has_data else 0,
         "empty_columns": [str(c) for c in mask.columns if len(df) > 0 and bool(mask[c].all())],
         "blank_actions": BLANK_ACTIONS_BY_DTYPE,
+        "row_count": int(len(df)),
     }
+    # Số dòng (1-based) có ô trống của từng cột + các dòng trống hoàn toàn: để giao diện tính trước "sẽ điền / xoá bao nhiêu" mà không gọi
+    # lại backend. Bảng quá lớn (tổng số dòng liệt kê vượt giới hạn) thì bỏ, giao diện chỉ nói chung chung.
+    if has_data and int(mask.to_numpy().sum()) <= BLANK_ROW_LIST_LIMIT:
+        summary["blank_rows"] = {str(c): (np.flatnonzero(mask[c].to_numpy()) + 1).tolist() for c in mask.columns if bool(mask[c].any())}
+        summary["empty_rows"] = (np.flatnonzero(mask.all(axis=1).to_numpy()) + 1).tolist()
+    return summary
 
 
 @dataclass

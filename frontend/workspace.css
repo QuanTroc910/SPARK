@@ -1351,12 +1351,13 @@ a.hm-tool:hover { background: #ebebe7; }
 .ft-blank-action { grid-column: 2; grid-row: 2; }
 .ft-blank-fixed { grid-column: 1 / 3; grid-row: 3; }
 @container ftblank (min-width: 560px) {
-  .ft-blank-row { grid-template-columns: minmax(0, 1fr) 132px 214px; }
+  .ft-blank-row, .ft-blank-head { grid-template-columns: minmax(0, 1fr) 132px 214px; }
   .ft-blank-name { grid-column: 1; flex-direction: column; flex-wrap: nowrap; align-items: stretch; justify-content: center; gap: 2px; }
   .ft-blank-whole { flex-basis: auto; }
-  .ft-blank-dtype { grid-column: 2; grid-row: 1; }
+  .ft-blank-dtype, .ft-blank-typechip { grid-column: 2; grid-row: 1; }
   .ft-blank-action { grid-column: 3; grid-row: 1; }
   .ft-blank-fixed { grid-column: 1 / 4; grid-row: 2; }
+  .ft-blank-head { display: grid; }
 }
 /* Nút "✎ Điền tay · đã điền k/N ô" thay cho ô nhập giá trị trong dòng (cách "Điền tay từng ô"): bấm để mở/đóng bảng điền tay.
    Chiếm đúng vị trí .ft-blank-fixed (cả hàng dưới/hàng 3); chữ dài thì cắt "…". Cột đang mở bảng thì tô viền cobalt (.is-open). */
@@ -1486,3 +1487,37 @@ td .status-text.is-ok, td .status-text.is-error, td .status-text.is-warn {
 td .status-text.is-ok { color: var(--ok-text); } td .status-text.is-error { color: var(--bad-text); } td .status-text.is-warn { color: var(--warn-text); }
 td .status-text.is-ok::before, td .status-text.is-error::before, td .status-text.is-warn::before { content: none; }
 .status-text.is-ok:empty, .status-text.is-error:empty, .status-text.is-warn:empty, .cf-action-preview:empty, .cf-stale-note:empty { display: none; }
+
+/* ===== Ô trống: bảng gọn (2/12/2026) =====
+   Không còn khung cuộn riêng (hiện đủ mọi cột); hàng tiêu đề Cột | Kiểu | Cách xử lý (chỉ khi khung đủ rộng); kiểu cột là chữ nhỏ
+   "Số nguyên ✎" (bấm mới hiện ô chọn); thanh "Gợi ý tự động" + "Áp cho tất cả cột"; dòng "Dự kiến: …" dưới cùng. */
+.ft-blanks .ft-coltypes-list.ft-blank-list { max-height: none; overflow: visible; }
+.ft-blank-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 8px 14px; border-bottom: 1px solid var(--line); }
+.ft-blank-bulk { height: 30px; padding: 0 8px; font-size: 12.5px; width: auto; max-width: 100%; }
+.ft-blank-bulk-note { flex: 1 1 100%; font-size: 12px; line-height: 1.4; color: var(--ink-dim); }
+.ft-blank-bulk-note:empty { display: none; }
+.ft-blank-head {
+  display: none; grid-template-columns: minmax(0, 1fr) 132px 214px; gap: 10px; padding: 6px 14px; border-bottom: 1px solid var(--line);
+  font-family: "IBM Plex Mono", monospace; font-size: 10.5px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-faint);
+}
+.ft-blank-typechip {
+  grid-column: 1; grid-row: 2; justify-self: start; display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 6px;
+  background: none; border: 0; border-bottom: 1px dashed var(--ink-faint); color: var(--ink-dim); font: inherit; font-size: 13px; cursor: pointer;
+}
+.ft-blank-typechip:hover { color: var(--signal); border-bottom-color: var(--signal); }
+.ft-blank-preview { margin: 4px 0 0; }
+
+.ft-blank-preview:not([hidden]) {
+  display: flex; align-items: baseline; gap: 10px; padding: 6px 10px 6px 6px; border: 1px solid #111; border-radius: 0; background: #fff; color: #111;
+  font-family: "IBM Plex Sans", system-ui, sans-serif; font-size: 13px; line-height: 1.5;
+}
+.ft-blank-preview::before {
+  content: "Dự kiến"; flex: none; padding: 2px 7px; font-family: "IBM Plex Mono", monospace; font-size: 10.5px; font-weight: 600; line-height: 1.4;
+  letter-spacing: 0.08em; text-transform: uppercase; color: #fff; background: var(--signal);
+}
+
+/* Đặt SAU các luật trên để đè đúng khi khung đủ rộng: hàng tiêu đề hiện, chip kiểu nằm cùng hàng với tên cột. */
+@container ftblank (min-width: 560px) {
+  .ft-blank-head { display: grid; }
+  .ft-blank-typechip { grid-column: 2; grid-row: 1; }
+}

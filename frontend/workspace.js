@@ -312,7 +312,7 @@ const state = {
         colTypes: null, colState: "idle", colError: "", colSig: "", colSeq: 0, colPromise: null, colCounts: null, countsSig: "",
         // Tool Ô trống: bảng các cột CÓ ô trống. blankCols = [{name, blanks, guessed, dtype, action, fixedValue}] (null = chưa có);
         // blankInfo = {empty_row_count, empty_columns, blank_actions} từ backend; blankState/blankSig/blankSeq/blankPromise như colXxx ở trên.
-        blankCols: null, blankInfo: null, blankState: "idle", blankError: "", blankSig: "", blankSeq: 0, blankPromise: null,
+        blankCols: null, blankInfo: null, blankState: "idle", blankError: "", blankSig: "", blankSeq: 0, blankPromise: null, blankBulkNote: "",
         // Bảng "Điền tay từng ô": blankEditing = tên cột đang mở bảng (null = đóng); blankRowsCache = {tên cột: {state, data}}
         // các dòng có ô trống backend trả về (đổi đầu vào thì làm mới cả object này); blankErrors = {tên cột: lỗi lần tải gần nhất}.
         blankEditing: null, blankRowsCache: {}, blankErrors: {},
@@ -1491,8 +1491,8 @@ $("ft-run-btn").addEventListener("click", async () => {
       }
     }
     formData.append("column_actions", JSON.stringify(actions));
-    formData.append("remove_empty_rows", $("opt-blank-remove-empty-rows").checked ? "true" : "false");
-    formData.append("remove_empty_columns", $("opt-blank-remove-empty-columns").checked ? "true" : "false");
+    formData.append("remove_empty_rows", blankCheckOn("opt-blank-remove-empty-rows", "opt-blank-rows-row") ? "true" : "false");
+    formData.append("remove_empty_columns", blankCheckOn("opt-blank-remove-empty-columns", "opt-blank-cols-row") ? "true" : "false");
   } else if (tool === "format-noise") {
     // Bảng kiểu cột phải KHỚP đầu vào hiện tại: đầu vào vừa đổi mà bảng chưa kịp đọc lại (vd dán text khác rồi bấm Chạy trong
     // lúc đang chờ 600ms) thì đọc lại ngay, bỏ kiểu của bảng cũ -- không gửi nhầm tên cột không có trong đầu vào mới. Rồi chờ lần
@@ -2094,7 +2094,8 @@ async function refreshFtBlankColumns() {
     }
     if (seq !== st.blankSeq) return; // đã có lần đọc mới hơn
     if (!response.ok) { st.blankSig = ""; st.blankCols = null; st.blankInfo = null; st.blankState = "error"; st.blankError = data.error || "Không đọc được nội dung."; renderFtBlanks(); return; }
-    st.blankInfo = { empty_row_count: data.empty_row_count || 0, empty_columns: data.empty_columns || [], blank_actions: data.blank_actions || {} };
+    st.blankInfo = { empty_row_count: data.empty_row_count || 0, empty_columns: data.empty_columns || [], blank_actions: data.blank_actions || {},
+                     row_count: data.row_count || 0, blank_rows: data.blank_rows || null, empty_rows: data.empty_rows || null };
     const counts = data.blank_counts || {};
     // Chuỗi nối tiếp: cột nào người dùng đã sửa kiểu thì giữ lựa chọn đó (tìm theo tên cột). Cách xử lý thì luôn về
     // "Giữ nguyên": ô trống đã được xử lý ở bước trước rồi, bảng chỉ còn liệt kê những cột còn ô trống.
@@ -2103,8 +2104,9 @@ async function refreshFtBlankColumns() {
       const guessed = data.guessed_dtypes[name] || "text";
       const old = prevByName.get(name);
       const dtype = old && old.dtype !== old.guessed && st.blankInfo.blank_actions[old.dtype] ? old.dtype : guessed;
-      return { name, blanks: counts[name], guessed, dtype, action: "keep", fixedValue: "", cellValues: {} };
-    });
+      return { name, blanks: counts[name], guessed, dtype, action: "keep", fixedValue: "", cellValues: {}, editType: false };
+    }).sort((a, b) => b.blanks - a.blanks); // cột nhiều ô trống nhất lên đầu (sort ổn định: bằng nhau thì giữ thứ tự cột trong file)
+    st.blankBulkNote = "";
     resetBlankManual(); // bảng mới -> các dòng đã tải và lựa chọn mở bảng của đầu vào cũ không còn đúng
     st.blankState = "ready";
     renderFtBlanks();
@@ -2115,9 +2117,15 @@ function ftBlankRowHTML(c, i) {
   const dtypeOpts = BLANK_DTYPE_OPTIONS.map(([v, l]) => `<option value="${v}"${v === c.dtype ? " selected" : ""}>${l}</option>`).join("");
   // Cột trống hoàn toàn: ghi chú xuống DÒNG RIÊNG (không nối vào "N ô trống") để chữ dài không làm tên cột bị cắt.
   const whole = state.ft.blankInfo.empty_columns.includes(c.name) ? '<span class="ft-blank-whole">cột trống hoàn toàn</span>' : "";
+  const total = state.ft.blankInfo.row_count;
+  const pct = total ? ` · ${(Math.round((c.blanks / total) * 1000) / 10).toLocaleString("vi-VN")}%` : "";
+  // Kiểu cột: mặc định chỉ hiện chữ nhỏ "Số nguyên ✎" (đã tự đoán); bấm ✎ hoặc khi đã đổi khỏi kiểu đoán thì mới hiện ô chọn.
+  const typeCell = c.editType || c.dtype !== c.guessed
+    ? `<select class="select ft-blank-dtype" data-role="dtype" title="Denoise đoán: ${escapeAttr(BLANK_DTYPE_LABEL[c.guessed] || c.guessed)}">${dtypeOpts}</select>`
+    : `<button type="button" class="ft-blank-typechip" data-role="dtype-edit" title="Denoise tự đoán kiểu này. Bấm để đổi nếu đoán sai.">${escapeHtml(BLANK_DTYPE_LABEL[c.dtype] || c.dtype)} <span aria-hidden="true">✎</span></button>`;
   return `<div class="ft-coltype-row ft-blank-row${c.action !== "keep" ? " is-edited" : ""}" data-i="${i}">` +
-    `<span class="ft-blank-name" title="${escapeAttr(c.name)}"><span class="ft-coltype-name">${escapeHtml(c.name)}</span><span class="ft-blank-count">${c.blanks} ô trống</span>${whole}</span>` +
-    `<select class="select ft-blank-dtype" data-role="dtype" title="Denoise đoán: ${escapeAttr(BLANK_DTYPE_LABEL[c.guessed] || c.guessed)}">${dtypeOpts}</select>` +
+    `<span class="ft-blank-name" title="${escapeAttr(c.name)}"><span class="ft-coltype-name">${escapeHtml(c.name)}</span><span class="ft-blank-count">${c.blanks} ô trống${pct}</span>${whole}</span>` +
+    typeCell +
     `<select class="select ft-blank-action" data-role="action">${blankActionOptionsHTML(c)}</select>` +
     `<button type="button" class="btn btn-ghost ft-blank-fixed ft-blank-manual-btn${state.ft.blankEditing === c.name ? " is-open" : ""}" data-role="manual-open"${c.action === "fixed_value" ? "" : " hidden"}>${escapeHtml(blankManualBtnText(c))}</button>` +
     "</div>";
@@ -2125,19 +2133,84 @@ function ftBlankRowHTML(c, i) {
 function renderFtBlanks() {
   renderFtBlanksList();
   renderBlankManual();
+  updateBlankChecks();
+  updateBlankPreview();
 }
+// Cách xử lý "Gợi ý tự động" theo kiểu cột: số -> trung vị, nhóm -> giá trị phổ biến nhất, còn lại (chữ, email, SĐT, ngày) giữ nguyên
+// vì không đoán được giá trị thay thế. Chỉ dùng cách có trong danh sách hợp lệ của kiểu đó (backend trả).
+function suggestedBlankAction(c) {
+  const want = c.dtype === "integer" || c.dtype === "float" ? "impute_median" : c.dtype === "category" ? "impute_mode" : "keep";
+  return blankActionsFor(c.dtype).includes(want) ? want : "keep";
+}
+// Các cách xử lý chọn được cho CẢ BẢNG ("Áp cho tất cả cột"); cột nào kiểu không hỗ trợ cách đó thì giữ nguyên.
+const BLANK_BULK_ACTIONS = ["remove_row", "fill_down", "impute_median", "impute_mean", "impute_mode"];
 function renderFtBlanksList() {
   const box = $("ft-blanks");
   const st = state.ft;
   if (st.blankState === "loading") { box.innerHTML = '<p class="ft-coltypes-msg">Đang đọc cột và đếm ô trống…</p>'; return; }
   if (st.blankState === "error") { box.innerHTML = `<p class="ft-coltypes-msg is-error">${escapeHtml(st.blankError || "Không đọc được cột.")}</p>`; return; }
   if (!st.blankCols) { box.innerHTML = '<p class="ft-coltypes-msg">Chọn file hoặc dán dữ liệu để xem các cột có ô trống.</p>'; return; }
+  const bulkOpts = '<option value="">Áp cho tất cả cột…</option>' + BLANK_BULK_ACTIONS.map((a) => `<option value="${a}">${BLANK_ACTION_LABELS[a]}</option>`).join("");
   box.innerHTML =
     `<div class="ft-coltypes-bar"><span class="ft-coltypes-title">Ô trống từng cột</span><span class="ft-coltypes-meta">${st.blankCols.length} cột có ô trống</span>` +
     '<button type="button" class="btn btn-ghost btn-small" data-role="reset">↺ Đặt lại</button></div>' +
     (st.blankCols.length
-      ? `<div class="ft-coltypes-list">${st.blankCols.map((c, i) => ftBlankRowHTML(c, i)).join("")}</div>`
+      ? `<div class="ft-blank-tools"><button type="button" class="btn btn-ghost btn-small" data-role="suggest" title="Số: điền trung vị · Nhóm: điền giá trị phổ biến nhất · còn lại: giữ nguyên">Gợi ý tự động</button>` +
+        `<select class="select ft-blank-bulk" data-role="bulk" aria-label="Áp một cách xử lý cho tất cả cột">${bulkOpts}</select>` +
+        `<span class="ft-blank-bulk-note" id="ft-blank-bulk-note">${escapeHtml(st.blankBulkNote || "")}</span></div>` +
+        '<div class="ft-blank-head" aria-hidden="true"><span>Cột</span><span>Kiểu</span><span>Cách xử lý</span></div>' +
+        `<div class="ft-coltypes-list ft-blank-list">${st.blankCols.map((c, i) => ftBlankRowHTML(c, i)).join("")}</div>`
       : '<p class="ft-coltypes-msg">Không có cột nào có ô trống.</p>');
+}
+// Hai ô tick "Xoá dòng / cột trống hoàn toàn": chỉ hiện khi đầu vào có dòng / cột như vậy, kèm số lượng (thay cho chữ gợi ý cũ).
+function updateBlankChecks() {
+  const info = state.ft.blankInfo;
+  const nRows = info ? info.empty_row_count : 0;
+  const nCols = info ? info.empty_columns.length : 0;
+  $("opt-blank-rows-row").hidden = nRows === 0;
+  $("opt-blank-cols-row").hidden = nCols === 0;
+  $("opt-blank-rows-text").textContent = `Xoá dòng trống hoàn toàn (${nRows.toLocaleString("vi-VN")} dòng)`;
+  $("opt-blank-cols-text").textContent = `Xoá luôn cột trống hoàn toàn (${nCols} cột)`;
+}
+// Ô tick chỉ có tác dụng khi đang hiện (ẩn = đầu vào không có dòng / cột nào như vậy).
+function blankCheckOn(checkId, rowId) {
+  return !$(rowId).hidden && $(checkId).checked;
+}
+// "Dự kiến: điền khoảng N ô · xoá M dòng (a → b)": tính từ số dòng có ô trống backend trả (state.ft.blankInfo.blank_rows) và cách xử lý
+// đang chọn, không gọi lại backend. "Khoảng" vì điền từ ô phía trên không điền được ô trống đầu cột, và KNN / trung vị có thể không tính được.
+function updateBlankPreview() {
+  const el = $("ft-blank-preview");
+  const st = state.ft;
+  const info = st.blankInfo;
+  if (!info || !st.blankCols || st.blankState !== "ready") { el.hidden = true; return; }
+  const rowsMap = info.blank_rows; // null = bảng quá lớn, không có danh sách dòng
+  const removed = new Set();
+  let removeUnknown = false;
+  for (const c of st.blankCols) {
+    if (c.action !== "remove_row") continue;
+    if (rowsMap) (rowsMap[c.name] || []).forEach((r) => removed.add(r));
+    else removeUnknown = true;
+  }
+  const emptyRowsOn = blankCheckOn("opt-blank-remove-empty-rows", "opt-blank-rows-row");
+  if (emptyRowsOn) {
+    if (info.empty_rows) info.empty_rows.forEach((r) => removed.add(r));
+    else removeUnknown = true;
+  }
+  let filled = 0;
+  for (const c of st.blankCols) {
+    if (c.action === "keep" || c.action === "remove_row") continue;
+    const rows = rowsMap ? (rowsMap[c.name] || []).filter((r) => !removed.has(r)).length : c.blanks;
+    if (c.action === "fixed_value") filled += String(c.fixedValue).trim() ? rows : Math.min(manualFilledCount(c), rows);
+    else filled += rows;
+  }
+  const colsOn = blankCheckOn("opt-blank-remove-empty-columns", "opt-blank-cols-row");
+  const parts = [];
+  if (filled > 0) parts.push(`điền khoảng ${filled.toLocaleString("vi-VN")} ô`);
+  if (removed.size > 0) parts.push(`xoá ${removed.size.toLocaleString("vi-VN")} dòng (${info.row_count.toLocaleString("vi-VN")} → ${(info.row_count - removed.size).toLocaleString("vi-VN")})`);
+  else if (removeUnknown) parts.push("xoá một số dòng");
+  if (colsOn) parts.push(`xoá ${info.empty_columns.length} cột trống hoàn toàn`);
+  el.hidden = parts.length === 0;
+  el.textContent = parts.length ? parts.join(" · ") : "";
 }
 // Đồng bộ 1 dòng với state sau khi người dùng đổi kiểu / cách xử lý (cập nhật tại chỗ, không dựng lại cả bảng).
 function syncBlankRow(row, c) {
@@ -2148,12 +2221,30 @@ function syncBlankRow(row, c) {
   btn.hidden = c.action !== "fixed_value";
   btn.textContent = blankManualBtnText(c);
   row.classList.toggle("is-edited", c.action !== "keep");
+  updateBlankPreview();
 }
 $("ft-blanks").addEventListener("change", (e) => {
+  if (e.target.dataset.role === "bulk" && state.ft.blankCols) {
+    const action = e.target.value;
+    if (!action) return;
+    const st = state.ft;
+    let skipped = 0;
+    st.blankCols.forEach((c) => {
+      if (blankActionsFor(c.dtype).includes(action)) c.action = action;
+      else skipped++;
+    });
+    if (st.blankEditing && !st.blankCols.some((c) => c.name === st.blankEditing && c.action === "fixed_value")) closeBlankManual();
+    st.blankBulkNote = skipped ? `${skipped} cột không hỗ trợ «${BLANK_ACTION_LABELS[action]}», giữ nguyên.` : "";
+    renderFtBlanks(); // dựng lại (đồng thời đặt lại ô «Áp cho tất cả cột…» về trạng thái ban đầu)
+    return;
+  }
   const row = e.target.closest(".ft-blank-row");
   if (!row || !state.ft.blankCols) return;
   const c = state.ft.blankCols[Number(row.dataset.i)];
   const role = e.target.dataset.role;
+  state.ft.blankBulkNote = "";
+  const noteEl = $("ft-blank-bulk-note");
+  if (noteEl) noteEl.textContent = "";
   if (role === "dtype") {
     c.dtype = e.target.value;
     // Cách xử lý đang chọn không còn hợp lệ với kiểu mới (vd "Điền trung bình" rồi đổi sang Văn bản) -> về "Giữ nguyên".
@@ -2171,9 +2262,27 @@ $("ft-blanks").addEventListener("click", (e) => {
   const st = state.ft;
   if (!st.blankCols) return;
   if (e.target.closest('[data-role="reset"]')) {
-    st.blankCols.forEach((c) => { c.dtype = c.guessed; c.action = "keep"; c.fixedValue = ""; c.cellValues = {}; });
+    st.blankCols.forEach((c) => { c.dtype = c.guessed; c.action = "keep"; c.fixedValue = ""; c.cellValues = {}; c.editType = false; });
     st.blankEditing = null;
+    st.blankBulkNote = "";
     renderFtBlanks();
+    return;
+  }
+  if (e.target.closest('[data-role="suggest"]')) {
+    st.blankCols.forEach((c) => { c.action = suggestedBlankAction(c); if (c.action !== "fixed_value") { c.fixedValue = ""; c.cellValues = {}; } });
+    st.blankEditing = null;
+    const n = st.blankCols.filter((c) => c.action !== "keep").length;
+    st.blankBulkNote = n ? `Đã gợi ý cho ${n}/${st.blankCols.length} cột; cột chữ, email, số điện thoại, ngày giữ nguyên.` : "Không có cột nào gợi ý được cách điền, giữ nguyên.";
+    renderFtBlanks();
+    return;
+  }
+  const typeBtn = e.target.closest('[data-role="dtype-edit"]');
+  if (typeBtn) {
+    const tc = st.blankCols[Number(typeBtn.closest(".ft-blank-row").dataset.i)];
+    tc.editType = true;
+    renderFtBlanksList();
+    const sel = $("ft-blanks").querySelector(`.ft-blank-row[data-i="${st.blankCols.indexOf(tc)}"] .ft-blank-dtype`);
+    if (sel) sel.focus();
     return;
   }
   const btn = e.target.closest('[data-role="manual-open"]');
@@ -2321,6 +2430,7 @@ $("ft-blank-manual").addEventListener("input", (e) => {
   if (e.target.classList.contains("ft-manual-input")) c.cellValues[e.target.dataset.row] = e.target.value;
   else if (e.target.dataset.role === "general") c.fixedValue = e.target.value;
   else return;
+  updateBlankPreview();
   updateBlankManualCounts(c);
 });
 $("ft-blank-manual").addEventListener("click", (e) => {
@@ -3553,3 +3663,6 @@ activateTool("cv", state.cv.tool);
 activateTool("cf", state.cf.tool);
 renderPipeStrips();
 switchSection(state.section);
+
+$("opt-blank-remove-empty-rows").addEventListener("change", updateBlankPreview);
+$("opt-blank-remove-empty-columns").addEventListener("change", updateBlankPreview);

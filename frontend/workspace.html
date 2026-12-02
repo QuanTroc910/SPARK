@@ -1286,8 +1286,11 @@
             <!-- Bảng "Điền tay từng ô": hiện khi 1 cột chọn cách "Điền tay từng ô" -- liệt kê các DÒNG có ô trống ở cột đó (đủ mọi
                  cột để nhìn ngữ cảnh), gõ giá trị vào từng ô. Do workspace.js dựng (renderBlankManual). -->
             <div class="ft-coltypes ft-blank-manual" id="ft-blank-manual" hidden></div>
-            <label class="switch-row"><input type="checkbox" id="opt-blank-remove-empty-rows" checked /> Xoá dòng trống hoàn toàn</label>
-            <label class="switch-row"><input type="checkbox" id="opt-blank-remove-empty-columns" /> Xoá luôn cột trống hoàn toàn</label>
+            <!-- Hai ô tick chỉ hiện khi đầu vào THẬT SỰ có dòng / cột trống hoàn toàn (workspace.js::updateBlankChecks), kèm số lượng. -->
+            <label class="switch-row" id="opt-blank-rows-row" hidden><input type="checkbox" id="opt-blank-remove-empty-rows" checked /> <span id="opt-blank-rows-text">Xoá dòng trống hoàn toàn</span></label>
+            <label class="switch-row" id="opt-blank-cols-row" hidden><input type="checkbox" id="opt-blank-remove-empty-columns" /> <span id="opt-blank-cols-text">Xoá luôn cột trống hoàn toàn</span></label>
+            <!-- Dòng "Dự kiến: điền khoảng N ô · xoá M dòng": tính ở trình duyệt từ số dòng backend trả, đổi ngay khi chọn cách xử lý. -->
+            <p class="ft-blank-preview" id="ft-blank-preview" hidden></p>
           </div>
 
           <!-- Sai định dạng: bảng KIỂU DỮ LIỆU TỪNG CỘT (Denoise tự đoán từ giá trị thật, người dùng sửa được)

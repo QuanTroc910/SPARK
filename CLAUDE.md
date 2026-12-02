@@ -2332,6 +2332,14 @@ KHÔNG còn là luồng người dùng thấy. Việc nợ chưa làm xem mục 
 
 75. **2/12/2026 — Bỏ dòng «Đang dùng kết quả của bước trước (…)» khi bấm «Xử lý tiếp bằng» (Quân yêu cầu) — ĐÃ XONG (chưa commit lúc ghi):** `startChain()` trong `workspace.js` không còn đặt dòng trạng thái này (dải đen «Đang dùng: … · đã qua: …» đã nói đủ).
 
+76. **2/12/2026 — Làm lại bảng «Ô trống từng cột» cho dễ dùng (Quân yêu cầu, 5 mục A–E) — ĐÃ XONG, ĐÃ CHẠY THỬ TRÊN TRÌNH DUYỆT (chưa commit lúc ghi):**
+    - **A. Bảng gọn:** không còn khung cuộn riêng (hiện đủ mọi cột, `.ft-blank-list { max-height: none }`); hàng tiêu đề `Cột | Kiểu | Cách xử lý` (chỉ khi khung ≥ 560px, container query `ftblank`); cột xếp theo số ô trống giảm dần; mỗi cột ghi «N ô trống · x%» (`row_count` từ backend).
+    - **B. Kiểu cột thu nhỏ:** chữ nhỏ «Số nguyên ✎» (`.ft-blank-typechip`); bấm mới hiện ô chọn (cờ `c.editType`); cột đã đổi khỏi kiểu đoán thì luôn hiện ô chọn. «Đặt lại» xoá cờ này.
+    - **C. Gợi ý:** nút «Gợi ý tự động» (`suggestedBlankAction`: số → trung vị, nhóm → giá trị phổ biến nhất, còn lại giữ nguyên) + ô «Áp cho tất cả cột…» (xoá cả dòng / điền từ ô trên / trung vị / trung bình / phổ biến nhất; cột kiểu không hỗ trợ giữ nguyên, có dòng báo số cột bị bỏ qua, `state.ft.blankBulkNote`). Người dùng vẫn sửa từng cột sau đó.
+    - **D. Dòng «DỰ KIẾN»** (`#ft-blank-preview`, `updateBlankPreview()`): «điền khoảng N ô · xoá M dòng (a → b) · xoá K cột trống hoàn toàn», đổi ngay khi chọn / gõ, tính ở trình duyệt. Backend `blank_column_summary()` (`quick_tools.py`) trả thêm `row_count`, `blank_rows` {cột: [số dòng 1-based có ô trống]} và `empty_rows`; bỏ hai khoá sau nếu tổng ô trống > `BLANK_ROW_LIST_LIMIT` = 500.000 (khi đó chỉ ghi chung «xoá một số dòng»). «Khoảng» vì điền từ ô phía trên / KNN có thể không điền hết.
+    - **E. Hai ô tick** «Xoá dòng / cột trống hoàn toàn (N dòng / N cột)» chỉ hiện khi đầu vào có dòng / cột như vậy; khi ẩn thì gửi `false` (`blankCheckOn`).
+    - **Kiểm chứng:** Playwright: sắp xếp theo ô trống, chip kiểu, ô tick hiện / ẩn đúng số lượng, gợi ý (age → trung vị, city → phổ biến nhất), «Áp cho tất cả», bấm ✎ hiện ô chọn, dự kiến «xoá 10 dòng (10 → 0)» khớp kết quả thật của backend, «Điền tay từng ô» vẫn chạy đúng (điền 2 ô, dự kiến 2 ô) ở màn 1500px và 420px (không tràn ngang), 0 lỗi JS; `tests/test_purge.py` 21 đạt, `tests/test_fd_majority.py` 30 đạt.
+
 ## Kế hoạch tiếp theo (chưa code) — THỨ TỰ đã thống nhất
 
 - [x] Tạo bộ dữ liệu lớn hơn để luyện lại 7 detector hiện có
