@@ -345,7 +345,8 @@ def find_format_errors(df: pd.DataFrame, column_types: dict) -> pd.DataFrame:
 
 def format_error_cells(df: pd.DataFrame, mask: pd.DataFrame, column_types: dict, limit: int = 500, only_columns=None) -> dict:
     """Danh sách TỪNG Ô sai định dạng cho bảng "Sửa tay từng ô" (theo thứ tự dòng rồi cột), tối đa `limit` ô.
-      cells        -- [{row_number (số dòng GỐC, 1-based), column, value (giá trị đang sai), dtype}];
+      cells        -- [{row_number (số dòng GỐC, 1-based), column, value (giá trị đang sai), dtype, row (cả dòng, để xem ngữ cảnh)}];
+      columns      -- tên mọi cột theo thứ tự (khớp với `row` của từng ô);
       total_cells  -- tổng số ô sai của TOÀN BỘ file (không bị cắt bởi `limit`); shown_count -- số ô thật sự trả về.
     `only_columns` (danh sách tên cột) chỉ lấy ô sai của các cột đó (cột chọn «Sửa tay từng ô»); None = mọi cột."""
     if only_columns is not None:
@@ -366,8 +367,9 @@ def format_error_cells(df: pd.DataFrame, mask: pd.DataFrame, column_types: dict,
         cells.append({
             "row_number": int(pos) + 1, "column": cols[int(k)],
             "value": "" if v is None else str(v), "dtype": spec.get("dtype", ""),
+            "row": ["" if x is None else str(x) for x in df.iloc[int(pos)].tolist()],
         })
-    return {"cells": cells, "total_cells": total, "shown_count": len(cells)}
+    return {"cells": cells, "columns": cols, "total_cells": total, "shown_count": len(cells)}
 
 
 def quick_fix_format_noise(

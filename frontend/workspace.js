@@ -2200,14 +2200,18 @@ function renderFormatManual() {
   const hint = d.shown_count < d.total_cells
     ? `Có ${fmtCount(d.total_cells)} ô sai, hiện ${fmtCount(d.shown_count)} ô đầu. Ô không gõ thì giữ nguyên.`
     : "Gõ giá trị đúng vào từng ô. Ô để trống thì giữ nguyên.";
+  // Hiện ĐỦ cả dòng (như bảng «Điền tay» của Ô trống): Dòng | Giá trị sai | Giá trị đúng (ô gõ) | các cột còn lại, cuộn ngang được.
+  const ci = d.columns.indexOf(editing);
+  const others = d.columns.map((_, i) => i).filter((i) => i !== ci);
   const body = cells.map((c) => {
     const v = st.formatEdits[formatEditKey(c.row_number, c.column)] || "";
+    const rest = others.map((i) => `<td title="${escapeAttr(c.row[i])}">${escapeHtml(c.row[i])}</td>`).join("");
     return `<tr><td class="ft-manual-num">${c.row_number}</td><td class="is-bad" title="${escapeAttr(c.value)}">${escapeHtml(c.value) || "(trống)"}</td>` +
-      `<td class="is-target"><input class="input ft-manual-input" data-row="${c.row_number}" data-col="${escapeAttr(c.column)}" value="${escapeAttr(v)}" placeholder="giá trị đúng…" aria-label="Giá trị đúng cho dòng ${c.row_number}, cột ${escapeAttr(c.column)}" /></td></tr>`;
+      `<td class="is-target"><input class="input ft-manual-input" data-row="${c.row_number}" data-col="${escapeAttr(c.column)}" value="${escapeAttr(v)}" placeholder="giá trị đúng…" aria-label="Giá trị đúng cho dòng ${c.row_number}, cột ${escapeAttr(c.column)}" /></td>${rest}</tr>`;
   }).join("");
   box.innerHTML = bar(`${formatEditsCount(editing)}/${fmtCount(cells.length)} ô đã sửa tay`) +
     `<p class="ft-coltypes-hint">${escapeHtml(hint)}</p>` +
-    `<div class="table-wrap ft-manual-wrap"><table class="results-table ft-manual-table"><thead><tr><th>Dòng</th><th>Giá trị sai</th><th class="is-target">Giá trị đúng</th></tr></thead><tbody>${body}</tbody></table></div>`;
+    `<div class="table-wrap ft-manual-wrap"><table class="results-table ft-manual-table"><thead><tr><th>Dòng</th><th>${escapeHtml(editing)} (sai)</th><th class="is-target">Giá trị đúng</th>${others.map((i) => `<th>${escapeHtml(d.columns[i])}</th>`).join("")}</tr></thead><tbody>${body}</tbody></table></div>`;
 }
 $("ft-format-manual").addEventListener("input", (e) => {
   if (!e.target.classList.contains("ft-manual-input")) return;
