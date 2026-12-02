@@ -1515,3 +1515,15 @@ td .status-text.is-ok::before, td .status-text.is-error::before, td .status-text
 @container ftblank (min-width: 560px) {
   .ft-blank-head { display: grid; }
 }
+
+/* ===== Hàng nút lọc của bảng Kết quả (nhóm Tự động): Tất cả / Dữ liệu sạch / Dòng đã xoá / từng loại lỗi ===== */
+.ws-result-filters { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 12px; border-bottom: 1px solid #111; }
+.ws-result-filters[hidden] { display: none; }
+.ws-filter-btn {
+  border: 1px solid #111; background: var(--bg); color: #111; cursor: pointer; border-radius: 0;
+  padding: 5px 10px; font-family: "IBM Plex Mono", monospace; font-size: 12px; font-weight: 600; letter-spacing: 0.03em;
+}
+.ws-filter-btn b { font-weight: 600; color: var(--ink-faint); margin-left: 2px; }
+.ws-filter-btn:hover { background: rgba(17, 17, 17, 0.06); }
+.ws-filter-btn.is-active { background: #111; color: #fff; }
+.ws-filter-btn.is-active b { color: #fff; }

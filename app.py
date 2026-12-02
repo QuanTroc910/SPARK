@@ -150,6 +150,9 @@ app.secret_key = _load_secret_key()
 # (workspace.html) và hằng MAX_UPLOAD_BYTES ở workspace.js / workspace-flow.js phải KHỚP con số này.
 MAX_UPLOAD_MB = 50
 app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD_MB * 1024 * 1024
+# Werkzeug mặc định chỉ nhận trường chữ (không phải file) tối đa 500 KB trong 1 request: nối tiếp tool gửi cả bảng dưới dạng chữ
+# (field "text") nên dữ liệu lớn hơn 500 KB bị từ chối 413. Nâng bằng đúng giới hạn tải lên.
+app.config["MAX_FORM_MEMORY_SIZE"] = MAX_UPLOAD_MB * 1024 * 1024
 
 
 @app.before_request

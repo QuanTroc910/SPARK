@@ -855,9 +855,11 @@ def preview_blank_changes(df: pd.DataFrame, outcome: BlankOutcome, limit: int = 
             if int(pos) in shown_set:
                 new_by_cell[(int(pos), str(col))] = new_values.at[pos]
     rows = [header]
+    raw_rows = [header]  # giá trị GỐC của từng dòng (rows có ô đã đổi thành "trước → sau" nên không dùng làm giá trị gốc được)
     row_numbers, row_status, cell_flagged = [], [], []
     for pos in shown:
         values = ["" if v is None else str(v) for v in work.iloc[pos].tolist()]
+        raw_rows.append(list(values))
         flags = [False] * len(values)
         is_removed = pos in outcome.removed_positions
         if not is_removed:
@@ -874,6 +876,7 @@ def preview_blank_changes(df: pd.DataFrame, outcome: BlankOutcome, limit: int = 
         cell_flagged.append(flags)
     return {
         "rows": rows,
+        "raw_rows": raw_rows,
         "row_numbers": row_numbers,
         "row_status": row_status,
         "cell_flagged": cell_flagged,

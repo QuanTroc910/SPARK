@@ -298,6 +298,8 @@ const state = {
           // "Xử lý tiếp bằng"); inputText/Kind + steps + chained = chuỗi đã CHỐT làm đầu vào (chỉ đổi khi bấm "Xử lý tiếp bằng", Hoàn tác, Về gốc).
           // chained = false: đầu vào là file / text người dùng đưa vào (bảng 01 giữ nguyên file gốc sau khi chạy). resultStep = nhãn bước vừa chạy.
           inputText: null, inputKind: "csv", chained: false, resultStep: null,
+          // Bảng đánh dấu cộng dồn (xem stepToTrack): track = của đầu vào đã chốt (khớp inputText), resultTrack = sau lần chạy gần nhất.
+          track: null, resultTrack: null,
           // Nút "Hoàn tác": mỗi bước mới ghi lại TRẠNG THÁI TRƯỚC ĐÓ ({text, kind, steps}) vào đây, giữ tối đa PIPE_UNDO_MAX bước gần nhất.
           // Bước đầu tiên của chuỗi không có snapshot (trước nó là file gốc) nên hoàn tác bước đó = "về gốc" (loadPipeOriginal).
           undoStack: [] },
@@ -947,6 +949,20 @@ function renderPipePreview(g) {
     fillPreviewCard(g, p.originalLabel, `JSON · ${(p.inputText || "").length} ký tự`, null, stepsText || "Đầu vào hiện tại là JSON.");
     return;
   }
+  if (p.track && g !== "cv") {
+    // Đầu vào = đúng bảng Kết quả "Tất cả" của bước trước: dòng đã xoá gạch ngang, ô đã sửa tô nền (dòng gạch ngang không đưa vào bước này).
+    const T = TOOLSEC[g];
+    $(T.previewLabel).textContent = p.originalLabel;
+    $(T.previewDims).textContent = trackDims(p.track);
+    $(T.previewWrap).hidden = false;
+    renderTrackTable($(T.previewTable), p.track, "all");
+    const noteEl = $(T.previewNote);
+    const text = (p.track.stats.removed ? "Dòng gạch ngang đã bị xoá ở bước trước, không đưa vào bước này. " : "") + stepsText;
+    noteEl.hidden = !text;
+    noteEl.textContent = text;
+    noteEl.classList.remove("is-only");
+    return;
+  }
   const { rows, totalDataRows } = g === "cv" ? naiveParseCsvPreview(p.inputText || "", PREVIEW_ROWS) : csvPreviewFull(p.inputText || "");
   const colCount = rows.length ? rows[0].length : 0;
   fillPreviewCard(g, p.originalLabel, tableDims(totalDataRows, colCount), rows, stepsText);
@@ -1152,6 +1168,8 @@ async function resetPipeToOriginal(btn, g) {
   p.inputKind = original.kind;
   p.chained = true;
   p.resultStep = null;
+  p.track = null;
+  p.resultTrack = null;
   p.steps = [];
   p.undoStack = [];
   p.forceNewUpload = false;
@@ -1183,6 +1201,8 @@ document.querySelectorAll(".pipe-undo-btn").forEach((btn) => {
       p.currentText = snap.text;
       p.currentKind = snap.kind;
       p.steps = snap.steps;
+      p.track = snap.track || null;
+      p.resultTrack = null;
       p.forceNewUpload = false;
       renderPipeStrips();
       Object.keys(TOOLSEC).forEach(resetResult); // bảng kết quả đang hiện là của bước vừa bị huỷ nên không còn đúng
@@ -1195,7 +1215,7 @@ document.querySelectorAll(".pipe-undo-btn").forEach((btn) => {
 // Ghi nhận 1 bước vừa xong: kết quả thành đầu vào kế tiếp của cả 3 nhóm.
 // fresh = lần chạy này dùng file/text MỚI (không phải kết quả bước trước) ->
 // bắt đầu 1 chuỗi mới, bỏ chuỗi cũ.
-function recordPipeStep(label, text, kind, inputLabel, fresh, source) {
+function recordPipeStep(label, text, kind, inputLabel, fresh, source, track) {
   const p = state.pipe;
   if (!p.active || fresh) {
     // Lần chạy trên file / text MỚI: bắt đầu chuỗi mới. Đầu vào vẫn là file gốc (chained = false) nên bảng 01 không đổi.
@@ -1209,11 +1229,14 @@ function recordPipeStep(label, text, kind, inputLabel, fresh, source) {
     p.originalLabel = inputLabel;
     p.steps = [];
     p.undoStack = []; // chuỗi mới: không còn gì để hoàn tác của chuỗi cũ
+    p.track = null;
   }
   // Chạy lần nào cũng chỉ ghi KẾT QUẢ (để tải về / xử lý tiếp), KHÔNG đổi đầu vào: chạy lại cùng đầu vào cho kết quả mới thay kết quả cũ.
   p.currentText = text;
   p.currentKind = kind;
   p.resultStep = { label };
+  // Bảng đánh dấu cộng dồn sau bước này (chỉ 4 tool Tự động tạo được; tool khác không truyền thì mất đánh dấu, hiện bảng thường).
+  p.resultTrack = track || null;
   p.forceNewUpload = false;
   renderPipeStrips();
 }
@@ -1251,6 +1274,8 @@ function showResultTable(g, tag, rows, dims, tableOpts, note) {
   $(T.resultDims).textContent = dims;
   (g === "cv" ? renderPreviewTable : renderPagedTable)($(T.resultTable), rows, tableOpts);
   if (g === "ft") {
+    $("ft-result-filters").hidden = true; // hàng nút lọc chỉ có khi hiện theo bảng đánh dấu (showTrackResult)
+    state.pipe.resultTrack = null;
     const noteEl = $("ft-result-note");
     noteEl.hidden = !note;
     noteEl.textContent = note || "";
@@ -1370,10 +1395,11 @@ function startChain(g, tool) {
   if (p.currentText != null && p.resultStep) {
     // Đầu vào cũ là file gốc (chưa chain) thì không có snapshot: hoàn tác bước đầu = "về gốc" (loadPipeOriginal).
     if (p.chained) {
-      p.undoStack.push({ text: p.inputText, kind: p.inputKind, steps: p.steps.slice() });
+      p.undoStack.push({ text: p.inputText, kind: p.inputKind, steps: p.steps.slice(), track: p.track });
       if (p.undoStack.length > PIPE_UNDO_MAX) p.undoStack.shift();
     }
     p.steps.push(p.resultStep);
+    p.track = p.resultTrack;
     p.inputText = p.currentText;
     p.inputKind = p.currentKind;
     p.chained = true;
@@ -1518,13 +1544,15 @@ $("ft-run-btn").addEventListener("click", async () => {
   const colCount = resultRows.length ? resultRows[0].length : 0;
   const lv = LIST_VIEW[tool];
   const listData = lv && data[lv.field];
-  const fullView = lv && lv.inResult && listData && lv.count(listData) > 0 ? lv.fullView(data, listData) : null;
-  if (fullView) {
-    // Xoá dòng trùng / Cắt khoảng trắng: bảng Kết quả hiện ĐỦ mọi dòng (đúng thứ tự) kèm đánh dấu chỗ nào đã đổi, để so với đầu vào
-    // (xem LIST_VIEW[...].fullView). Danh sách "Xem ..." không còn nút riêng ở khung 01.
-    showResultTable("ft", TOOL_TAB_LABEL[tool], fullView.rows, lv.resultDims(data, listData), fullView.opts, typeof lv.note === "function" ? lv.note(listData) : lv.note);
+  // Gộp việc tool vừa làm vào bảng đánh dấu của các bước trước (xem stepToTrack): bảng Kết quả hiện ĐỦ mọi dòng của file ban đầu
+  // của chuỗi kèm đánh dấu xoá / sửa, có hàng nút lọc. Không gộp được (danh sách bị cắt...) hoặc bước đầu không đổi gì thì hiện
+  // bảng kết quả thường.
+  const base = fresh ? null : state.pipe.track;
+  const track = listData && STEP_ENTRIES[tool] ? stepToTrack(base, data, STEP_ENTRIES[tool](data, listData), tool) : null;
+  if (track) {
+    state.pipe.resultTrack = track; // recordPipeStep bên dưới lưu chính thức; đặt sớm để applyTrackFilter() đọc được
+    showTrackResult(TOOL_TAB_LABEL[tool], track);
   } else {
-    // Không có gì đổi (hoặc tool khác): hiện đủ dữ liệu kết quả như thường.
     showResultTable("ft", TOOL_TAB_LABEL[tool], resultRows, tableDims(data.stats.final_row_count, colCount));
   }
   $(T.download).disabled = false;
@@ -1533,7 +1561,7 @@ $("ft-run-btn").addEventListener("click", async () => {
   // xem bình thường (showing = false); chỉ các tool có danh sách để xem bằng nút (xem LIST_VIEW) -- Xoá dòng trùng
   // thì danh sách đã nằm ngay trong bảng Kết quả nên không có nút.
   state.ft.listView = lv && !lv.inResult && listData ? { kind: tool, data: listData, showing: false } : null;
-  recordPipeStep(TOOL_TAB_LABEL[tool], data.result_text, "csv", inp.label, fresh, inp.source);
+  recordPipeStep(TOOL_TAB_LABEL[tool], data.result_text, "csv", inp.label, fresh, inp.source, track);
   renderListButton();
   if (tool === "format-noise") {
     state.ft.formatEdits = {}; // đầu vào đã chuyển sang kết quả bước này: giá trị gõ của lần trước không còn áp dụng
@@ -1548,154 +1576,294 @@ $("ft-run-btn").addEventListener("click", async () => {
   renderContinuePanel("ft");
 });
 
-// Xoá dòng trùng: ghép bảng ĐỦ mọi dòng của file gốc (đúng thứ tự) từ 2 nguồn có sẵn -- file kết quả (các dòng còn lại, đủ dòng) và
-// danh sách dòng trùng (có cả các dòng đã xoá). Dòng gốc số N nằm trong danh sách trùng: "Xoá" thì lấy từ danh sách (không còn trong
-// file kết quả), "Giữ" thì lấy từ file kết quả; không nằm trong danh sách thì là dòng không liên quan (lấy từ file kết quả, cột "Kết quả" trống).
-// Trả null nếu 2 nguồn không khớp số dòng (vd danh sách bị cắt) -> nơi gọi rơi về bảng kết quả thường.
-function buildDuplicateFullView(data, d) {
-  const fin = resultRowsOf(data);
-  const total = data.stats.original_row_count;
-  if (!fin.length || d.shown_count < d.group_row_count) return null;
-  const at = new Map(d.row_numbers.map((num, i) => [num, i]));
-  const rows = [["Kết quả", ...fin[0]]];
-  const rowNumbers = [];
-  const rowClasses = [];
-  let next = 1; // dòng kế tiếp của file kết quả (fin[0] là tiêu đề)
-  for (let num = 1; num <= total; num++) {
-    const i = at.get(num);
-    if (i !== undefined && d.row_status[i] === "remove") {
-      rows.push(d.rows[1 + i]);
-      rowClasses.push("is-removed");
-    } else {
-      const r = fin[next++];
-      if (!r) return null;
-      rows.push([i !== undefined ? "Giữ" : "", ...r]);
-      rowClasses.push(i !== undefined ? "is-kept" : "");
-    }
-    rowNumbers.push(num);
-  }
-  if (next !== fin.length) return null;
-  return { rows, rowNumbers, rowClasses };
+/* ----- Bảng "đánh dấu cộng dồn" (track) của chuỗi tool Tự động -----
+   Mỗi tool Tự động chỉ nói được "trên đầu vào CỦA NÓ, dòng số N bị xoá / ô nào đã đổi". Để bảng Kết quả của bước sau còn thấy cả
+   những gì bước trước đã xoá / sửa, trình duyệt giữ 1 bảng (track) theo ĐÚNG các dòng của file ban đầu của chuỗi:
+     { header, rows: [{ n (số dòng gốc), vals (giá trị hiện tại; dòng đã xoá giữ giá trị lúc bị xoá), alive,
+                        removedBy (tool đã xoá), kept (bản trùng được giữ), cells {cột: {before}} (ô đã sửa, before = giá trị cũ NHẤT),
+                        flagged {cột: true} (ô bị báo nhưng giữ nguyên), kinds [tool đã đụng tới dòng này]}],
+       removedColumns, stats }
+   Mỗi lần chạy 1 tool: stepToTrack() gộp việc tool đó làm vào track của bước trước (không sửa track cũ, vì Hoàn tác còn cần nó).
+   Chỉ phục vụ HIỂN THỊ -- xử lý thật vẫn do backend. Gộp không khớp được (danh sách bị cắt, số dòng lệch) thì trả null và nơi gọi
+   quay về bảng kết quả thường. */
+const STEP_KIND_LABEL = {
+  "remove-duplicates": "Dòng trùng",
+  "trim-whitespace": "Khoảng trắng",
+  "blanks": "Ô trống",
+  "format-noise": "Sai định dạng",
+};
+// Mỗi tool đổi danh sách riêng của backend thành: { header (cột ĐẦU VÀO của bước), entries: [{ num (dòng đầu vào, 1-based), removed,
+// kept, values (giá trị dòng bị xoá), cells: [{ name, before }] (ô bị đụng tới, before = giá trị trước khi chạy) }] }.
+const STEP_ENTRIES = {
+  "remove-duplicates": (data, d) => {
+    if (d.shown_count < d.group_row_count) return null;
+    // Cột đầu của danh sách này là "Kết quả" (Giữ / Xoá), các cột sau là dữ liệu.
+    return {
+      header: d.rows[0].slice(1),
+      entries: d.row_numbers.map((num, i) => {
+        const removed = d.row_status[i] === "remove";
+        return { num, removed, kept: !removed, values: d.rows[1 + i].slice(1), cells: [] };
+      }),
+    };
+  },
+  "trim-whitespace": (data, d) => {
+    if (d.shown_count < d.changed_row_count) return null;
+    const header = d.rows[0];
+    return {
+      header,
+      entries: d.row_numbers.map((num, k) => ({
+        num,
+        cells: header.flatMap((name, c) => (d.cell_changed[k][c] ? [{ name, before: d.rows[1 + k][c] }] : [])),
+      })),
+    };
+  },
+  "blanks": (data, d) => {
+    if (d.shown_count < d.affected_row_count || !d.raw_rows) return null;
+    const header = d.raw_rows[0];
+    return {
+      header,
+      entries: d.row_numbers.map((num, i) => {
+        const removed = d.row_status[i] === "remove";
+        return {
+          num, removed, values: d.raw_rows[1 + i],
+          cells: removed ? [] : header.flatMap((name, c) => (d.cell_flagged[i][c] ? [{ name, before: d.raw_rows[1 + i][c] }] : [])),
+        };
+      }),
+    };
+  },
+  "format-noise": (data, d) => {
+    if (d.shown_count < d.flagged_row_count) return null;
+    const header = d.rows[0];
+    const removeRows = data.stats.removed_row_count > 0; // "Xoá cả dòng": mọi dòng có ô sai đã bị xoá
+    return {
+      header,
+      entries: d.row_numbers.map((num, i) => (removeRows
+        ? { num, removed: true, values: d.rows[1 + i], cells: [] }
+        : { num, cells: header.flatMap((name, c) => (d.cell_flagged[i][c] ? [{ name, before: d.rows[1 + i][c] }] : [])) })),
+    };
+  },
+};
+function addTrackKind(r, kind) {
+  r.kinds = r.kinds.includes(kind) ? r.kinds : r.kinds.concat(kind);
 }
-// Cắt khoảng trắng: bảng ĐỦ mọi dòng (số dòng không đổi) = file kết quả, riêng ô đã sửa hiện "trước → sau" (trước = giá trị cũ với ký hiệu
-// khoảng trắng hiện được, lấy từ danh sách ô đã sửa) và tô nền. Trả null nếu danh sách bị cắt / số dòng không khớp -> bảng kết quả thường.
-function buildTrimFullView(data, d) {
+// Bỏ bớt cột của 1 dòng track (colmap[i] = vị trí cũ của cột mới thứ i): chỉ xảy ra khi tool Ô trống xoá cột trống hoàn toàn.
+function projectTrackRow(r, colmap) {
+  const toNew = new Map(colmap.map((oldIdx, i) => [oldIdx, i]));
+  const remap = (obj) => {
+    if (!obj) return obj;
+    const out = {};
+    for (const [c, v] of Object.entries(obj)) if (toNew.has(Number(c))) out[toNew.get(Number(c))] = v;
+    return out;
+  };
+  return { ...r, vals: r.vals ? colmap.map((k) => r.vals[k]) : r.vals, cells: remap(r.cells), flagged: remap(r.flagged) };
+}
+function trackEditedCell(r, c) {
+  const m = r.cells && r.cells[c];
+  return !!m && m.before !== r.vals[c];
+}
+function computeTrackStats(track) {
+  const s = { total: track.rows.length, alive: 0, removed: 0, editedCells: 0, flaggedCells: 0, kinds: {} };
+  for (const r of track.rows) {
+    if (r.alive) s.alive++; else s.removed++;
+    for (const k of r.kinds) s.kinds[k] = (s.kinds[k] || 0) + 1;
+    if (r.cells) for (const c of Object.keys(r.cells)) if (trackEditedCell(r, c)) s.editedCells++;
+    if (r.flagged) for (const c of Object.keys(r.flagged)) if (!trackEditedCell(r, c)) s.flaggedCells++;
+  }
+  track.stats = s;
+  track.labeled = s.removed > 0 || s.editedCells > 0 || s.flaggedCells > 0 || Object.keys(s.kinds).length > 0;
+}
+// Gộp việc 1 tool vừa làm (step) vào track của các bước trước (base; null = bắt đầu từ chính đầu vào của bước này).
+// `data` = response backend (kết quả đủ dòng ở result_text, stats). Trả track MỚI hoặc null nếu không gộp được.
+function stepToTrack(base, data, step, kind) {
   const fin = resultRowsOf(data);
-  if (!fin.length || d.shown_count < d.changed_row_count) return null;
-  const rows = fin.map((r) => r.slice());
-  const cellClasses = Array.from({ length: fin.length - 1 }, () => []);
-  for (let k = 0; k < d.row_numbers.length; k++) {
-    const num = d.row_numbers[k]; // số dòng gốc 1-based = vị trí trong file kết quả (cắt khoảng trắng không đổi số dòng)
-    const row = rows[num];
-    if (!row) return null;
-    d.cell_changed[k].forEach((changed, c) => {
-      if (!changed) return;
-      const after = row[c];
-      row[c] = `${d.rows[1 + k][c]} → ${after === "" ? "(trống)" : after}`;
-      cellClasses[num - 1][c] = "is-changed";
+  if (!fin.length || !step) return null;
+  const header = fin[0];
+  if (new Set(header).size !== header.length) return null;
+  const total = data.stats.original_row_count;
+  const idxIn = header.map((n) => step.header.indexOf(n)); // cột của kết quả nằm ở đâu trong danh sách của bước
+  if (idxIn.some((k) => k < 0)) return null;
+  const byNum = new Map(step.entries.map((e) => [e.num, e]));
+  let rows;
+  let removedColumns;
+  if (base) {
+    const colmap = header.map((n) => base.header.indexOf(n));
+    if (colmap.some((k) => k < 0)) return null;
+    const same = colmap.length === base.header.length && colmap.every((k, i) => k === i);
+    rows = base.rows.map((r) => (same ? (r.alive ? { ...r } : r) : projectTrackRow(r, colmap)));
+    removedColumns = base.removedColumns.concat(base.header.filter((n) => !header.includes(n)));
+  } else {
+    if (!step.entries.length) return null; // bước đầu mà không đụng tới dòng nào: không có gì để đánh dấu
+    rows = Array.from({ length: total }, (_, i) => ({ n: i + 1, vals: null, alive: true, kinds: [] }));
+    removedColumns = step.header.filter((n) => !header.includes(n));
+  }
+  let k = 0; // thứ tự dòng đầu vào của bước (chỉ đếm dòng còn sống)
+  let next = 1; // dòng kế tiếp của file kết quả (fin[0] là tiêu đề)
+  for (const r of rows) {
+    if (!r.alive) continue;
+    k++;
+    const e = byNum.get(k);
+    if (e && e.removed) {
+      if (!r.vals) r.vals = idxIn.map((j) => e.values[j]);
+      r.alive = false;
+      r.removedBy = kind;
+      addTrackKind(r, kind);
+      continue;
+    }
+    const f = fin[next++];
+    if (!f) return null;
+    r.vals = f;
+    if (!e) continue;
+    addTrackKind(r, kind);
+    if (e.kept) r.kept = true;
+    for (const cm of e.cells) {
+      const c = header.indexOf(cm.name);
+      if (c < 0) continue;
+      if (cm.before === f[c]) {
+        r.flagged = { ...(r.flagged || {}), [c]: true }; // bị báo nhưng giữ nguyên giá trị
+      } else {
+        const prev = r.cells && r.cells[c];
+        r.cells = { ...(r.cells || {}), [c]: { before: prev ? prev.before : cm.before } }; // nhiều bước cùng sửa 1 ô: giữ giá trị cũ NHẤT
+      }
+    }
+  }
+  if (k !== total || next !== fin.length) return null;
+  const track = { header, rows, removedColumns, stats: null, labeled: false, filterCache: {} };
+  computeTrackStats(track);
+  return track;
+}
+function trackCellText(r, c) {
+  const v = r.vals[c] == null ? "" : r.vals[c];
+  const m = r.cells && r.cells[c];
+  if (m && m.before !== v) return `${m.before.trim() === "" ? "(trống)" : m.before} → ${v === "" ? "(trống)" : v}`;
+  if (r.flagged && r.flagged[c] && v.trim() === "") return "(trống)";
+  return v;
+}
+function trackCellClass(r, c) {
+  if (trackEditedCell(r, c)) return "is-changed";
+  return r.flagged && r.flagged[c] ? "is-flagged" : "";
+}
+// Chữ ở cột "Kết quả" của 1 dòng: việc đã làm + tool nào làm.
+function trackRowLabel(r) {
+  const kinds = r.kinds.map((k) => STEP_KIND_LABEL[k]).join(", ");
+  if (!r.alive) return `Xoá · ${STEP_KIND_LABEL[r.removedBy]}`;
+  if (r.cells && Object.keys(r.cells).some((c) => trackEditedCell(r, c))) return `Sửa · ${kinds}`;
+  if (r.kept) return `Giữ · ${kinds}`;
+  if (r.flagged && Object.keys(r.flagged).length) return `Báo · ${kinds}`;
+  return "";
+}
+// Các dòng theo bộ lọc: all | clean (chỉ dòng còn lại) | removed | kind:<tool>. Nhớ kết quả để chuyển qua lại không phải lọc lại.
+function trackFilterRows(track, filter) {
+  if (filter === "all") return track.rows;
+  if (!track.filterCache[filter]) {
+    track.filterCache[filter] = track.rows.filter((r) => {
+      if (filter === "clean") return r.alive;
+      if (filter === "removed") return !r.alive;
+      return r.kinds.includes(filter.slice(5));
     });
   }
-  return { rows, opts: { cellClasses } };
+  return track.filterCache[filter];
 }
-// Ô trống: bảng ĐỦ mọi dòng của file gốc (đúng thứ tự). Dòng bị xoá lấy từ danh sách (không còn trong file kết quả), dòng có ô được xử lý
-// lấy từ danh sách (ô đã xử lý ghi "trước → sau", tô nền), dòng còn lại lấy tuần tự từ file kết quả. Cột đầu "Kết quả": Xoá / Điền / trống.
-// Cột trống hoàn toàn bị xoá thì file kết quả thiếu cột đó: chiếu các dòng của danh sách xuống đúng các cột còn lại (theo tên cột).
-// Trả null nếu 2 nguồn không khớp (danh sách bị cắt, tên cột trùng...) -> bảng kết quả thường.
-function buildBlankFullView(data, d) {
-  const fin = resultRowsOf(data);
-  const total = data.stats.original_row_count;
-  if (!fin.length || d.shown_count < d.affected_row_count) return null;
-  const names = d.rows[0];
-  const idx = fin[0].map((n) => names.indexOf(n));
-  if (idx.some((k) => k < 0) || new Set(fin[0]).size !== fin[0].length) return null;
-  const at = new Map(d.row_numbers.map((num, i) => [num, i]));
-  const rows = [["Kết quả", ...fin[0]]];
-  const rowNumbers = [];
-  const rowClasses = [];
-  const cellClasses = [];
-  let next = 1; // dòng kế tiếp của file kết quả (fin[0] là tiêu đề)
-  for (let num = 1; num <= total; num++) {
-    const i = at.get(num);
-    if (i !== undefined) {
-      const removed = d.row_status[i] === "remove";
-      if (!removed) next++; // dòng được điền vẫn có mặt trong file kết quả
-      rows.push([removed ? "Xoá" : "Điền", ...idx.map((k) => d.rows[1 + i][k])]);
-      rowClasses.push(removed ? "is-removed" : "is-filled");
-      cellClasses.push(["", ...idx.map((k) => (d.cell_flagged[i][k] ? "is-flagged" : ""))]);
-    } else {
-      const r = fin[next++];
-      if (!r) return null;
-      rows.push(["", ...r]);
-      rowClasses.push("");
-      cellClasses.push([]);
-    }
-    rowNumbers.push(num);
-  }
-  if (next !== fin.length) return null;
-  return { rows, opts: { rowNumbers, rowClasses, cellClasses } };
-}
-// Sai định dạng: bảng ĐỦ mọi dòng của file gốc (đúng thứ tự), ô sai tô nền. Cách xử lý suy ra từ stats (không phải đọc lại ô chọn, vì
-// người dùng có thể đã đổi ô đó trong lúc chờ): có dòng bị xoá = "Xoá cả dòng" (dòng đó hiện gạch ngang, cột đầu "Kết quả" ghi Xoá);
-// có ô bị sửa = "Để trống ô sai" (ô sai ghi "trước → (trống)"); còn lại = "Chỉ báo" (ô sai giữ giá trị, chỉ tô nền).
-// Trả null nếu 2 nguồn không khớp (danh sách bị cắt, số dòng lệch) -> bảng kết quả thường.
-function buildFormatFullView(data, d) {
-  const fin = resultRowsOf(data);
-  const total = data.stats.original_row_count;
-  if (!fin.length || d.shown_count < d.flagged_row_count) return null;
-  const at = new Map(d.row_numbers.map((num, i) => [num, i]));
-  const flagClass = (i) => d.cell_flagged[i].map((f) => (f ? "is-flagged" : ""));
-  if (data.stats.manual_fixed_count !== undefined) {
-    // "Sửa tay từng ô": số dòng không đổi; ô đã sửa ghi "trước → sau", ô sai còn lại giữ giá trị và vẫn tô nền.
-    if (fin.length - 1 !== total) return null;
-    const rows = fin.map((r) => r.slice());
-    const cellClasses = Array.from({ length: total }, () => []);
-    for (const [num, i] of at) {
-      d.cell_flagged[i].forEach((f, c) => {
-        if (!f) return;
-        const before = d.rows[1 + i][c];
-        const after = fin[num][c];
-        if (after !== before) rows[num][c] = `${before} → ${after}`;
-        cellClasses[num - 1][c] = "is-flagged";
-      });
-    }
-    return { rows, opts: { cellClasses } };
-  }
-  if (data.stats.removed_row_count > 0) {
-    const rows = [["Kết quả", ...fin[0]]];
-    const rowNumbers = [];
+// Vẽ bảng theo bộ lọc, chia trang. "clean" = đúng file tải xuống (không đánh dấu, đánh số lại từ 1); các bộ lọc khác giữ SỐ DÒNG GỐC.
+function renderTrackTable(table, track, filter) {
+  const list = trackFilterRows(track, filter);
+  const clean = filter === "clean";
+  const labeled = !clean && track.labeled;
+  const header = labeled ? ["Kết quả", ...track.header] : track.header;
+  mountPagedTable(table, list.length, (start, end) => {
+    const slice = list.slice(start, end);
+    const body = [];
     const rowClasses = [];
     const cellClasses = [];
-    let next = 1;
-    for (let num = 1; num <= total; num++) {
-      const i = at.get(num);
-      if (i !== undefined) {
-        rows.push(["Xoá", ...d.rows[1 + i]]);
-        rowClasses.push("is-removed");
-        cellClasses.push(["", ...flagClass(i)]);
-      } else {
-        const r = fin[next++];
-        if (!r) return null;
-        rows.push(["", ...r]);
-        rowClasses.push("");
-        cellClasses.push([]);
+    for (const r of slice) {
+      if (clean) {
+        body.push(r.vals);
+        continue;
       }
-      rowNumbers.push(num);
+      const cells = r.vals.map((_, c) => trackCellText(r, c));
+      const cls = r.vals.map((_, c) => trackCellClass(r, c));
+      if (labeled) {
+        const label = trackRowLabel(r);
+        body.push([label, ...cells]);
+        cellClasses.push(["", ...cls]);
+        rowClasses.push(!r.alive ? "is-removed" : label.startsWith("Giữ") ? "is-kept" : label ? "is-filled" : "");
+      } else {
+        body.push(cells);
+        cellClasses.push(cls);
+        rowClasses.push(!r.alive ? "is-removed" : "");
+      }
     }
-    if (next !== fin.length) return null;
-    return { rows, opts: { rowNumbers, rowClasses, cellClasses } };
-  }
-  if (fin.length - 1 !== total) return null; // chỉ báo / để trống ô: số dòng không đổi
-  const clear = data.stats.cells_changed > 0;
-  const rows = fin.map((r) => r.slice());
-  const cellClasses = Array.from({ length: total }, () => []);
-  for (const [num, i] of at) {
-    d.cell_flagged[i].forEach((f, c) => {
-      if (!f) return;
-      if (clear) rows[num][c] = `${d.rows[1 + i][c]} → (trống)`;
-      cellClasses[num - 1][c] = "is-flagged";
+    renderPreviewTable(table, [header, ...body], {
+      rowNumbers: clean ? slice.map((_, i) => start + i + 1) : slice.map((r) => r.n),
+      rowClasses: clean ? undefined : rowClasses,
+      cellClasses: clean ? undefined : cellClasses,
     });
-  }
-  return { rows, opts: { cellClasses } };
+  }, list);
+}
+// "N dòng · K đã xoá · M ô đã sửa · còn R dòng" cho góc phải thanh trên của bảng.
+function trackDims(track) {
+  const s = track.stats;
+  const parts = [`${fmtCount(s.total)} dòng`];
+  if (s.removed) parts.push(`${fmtCount(s.removed)} dòng đã xoá`);
+  if (s.editedCells) parts.push(`${fmtCount(s.editedCells)} ô đã sửa`);
+  if (s.flaggedCells) parts.push(`${fmtCount(s.flaggedCells)} ô bị báo`);
+  parts.push(`còn ${fmtCount(s.alive)} dòng`);
+  return parts.join(" · ");
+}
+// Chú thích dưới bảng (chỉ hiện khi có gì để giải thích).
+function trackLegend(track) {
+  const s = track.stats;
+  if (!track.labeled) return "";
+  const parts = [];
+  if (s.removed) parts.push("Gạch ngang = dòng đã xoá");
+  if (s.editedCells) parts.push('ô tô nền = ô đã sửa ("trước → sau")');
+  if (s.flaggedCells) parts.push("ô tô nền, giữ nguyên = ô bị báo");
+  if (s.kinds["trim-whitespace"]) parts.push("␣ dấu cách · ⇥ tab · ⏎ xuống dòng · ⍽ khoảng trắng cứng · ⟨ZW⟩ ký tự vô hình");
+  if (track.removedColumns.length) parts.push(`cột trống hoàn toàn đã xoá: ${track.removedColumns.join(", ")}`);
+  return parts.join(" · ") + '. File tải xuống = tab «Dữ liệu sạch».';
+}
+const TRACK_FILTER_TITLES = {
+  all: "Mọi dòng của file gốc, kèm đánh dấu chỗ đã xoá / sửa",
+  clean: "Dữ liệu sau khi xử lý, không còn đánh dấu. Chính là file tải xuống",
+  removed: "Chỉ các dòng đã bị xoá",
+};
+// Hàng nút lọc phía trên bảng Kết quả (nhóm Tự động).
+function renderTrackFilters(track) {
+  const s = track.stats;
+  const defs = [["all", "Tất cả", s.total], ["clean", "Dữ liệu sạch", s.alive]];
+  if (s.removed) defs.push(["removed", "Dòng đã xoá", s.removed]);
+  for (const k of Object.keys(STEP_KIND_LABEL)) if (s.kinds[k]) defs.push([`kind:${k}`, STEP_KIND_LABEL[k], s.kinds[k]]);
+  if (!defs.some((d) => d[0] === state.ft.resultFilter)) state.ft.resultFilter = "all";
+  const box = $("ft-result-filters");
+  box.hidden = false;
+  box.innerHTML = defs.map(([key, label, count]) =>
+    `<button type="button" class="ws-filter-btn${key === state.ft.resultFilter ? " is-active" : ""}" data-filter="${key}"${TRACK_FILTER_TITLES[key] ? ` title="${escapeHtml(TRACK_FILTER_TITLES[key])}"` : ""}>${escapeHtml(label)} <b>${fmtCount(count)}</b></button>`
+  ).join("");
+}
+function applyTrackFilter() {
+  const track = state.pipe.resultTrack;
+  if (!track) return;
+  renderTrackFilters(track);
+  renderTrackTable($("ft-result-table"), track, state.ft.resultFilter);
+  const noteEl = $("ft-result-note");
+  const text = state.ft.resultFilter === "clean" ? "" : trackLegend(track);
+  noteEl.hidden = !text;
+  noteEl.textContent = text;
+}
+$("ft-result-filters").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-filter]");
+  if (!b) return;
+  state.ft.resultFilter = b.dataset.filter;
+  applyTrackFilter();
+});
+// Hiện bảng Kết quả của nhóm Tự động theo track (có hàng nút lọc).
+function showTrackResult(tag, track) {
+  const T = TOOLSEC.ft;
+  $(T.resultEmpty).hidden = true;
+  $(T.resultCard).hidden = false;
+  $(T.resultTag).textContent = tag;
+  $(T.resultDims).textContent = trackDims(track);
+  state.ft.resultFilter = "all"; // chạy mới thì về "Tất cả"
+  applyTrackFilter();
 }
 /* ----- Nút "Xem ..." ⇄ "Xem dữ liệu" (tool Xoá dòng trùng và Cắt khoảng trắng thừa, sau khi đã chạy) -----
    Bấm: khung 01 đổi từ đầu vào sang danh sách (dòng trùng / ô đã sửa), nút thành "Xem dữ liệu".
@@ -1712,11 +1880,6 @@ const LIST_VIEW = {
     note: 'Dòng gạch ngang ("Xoá") = bản trùng đã bị xoá · "Giữ" = bản trùng được giữ · dòng còn lại không đổi. File tải xuống = các dòng không gạch ngang.',
     // Cột "Dòng" = số dòng GỐC, cột "Kết quả" = Giữ / Xoá; dòng bị xoá tô riêng (class is-removed).
     tableOpts: (d) => ({ rowNumbers: d.row_numbers, rowClasses: d.row_status.map((x) => (x === "remove" ? "is-removed" : "is-kept")) }),
-    resultDims: (data, d) => `${fmtCount(data.stats.original_row_count)} dòng · ${d.group_row_count} dòng trùng · ${d.removed_row_count} dòng đã xoá · còn ${fmtCount(data.stats.final_row_count)} dòng`,
-    fullView: (data, d) => {
-      const v = buildDuplicateFullView(data, d);
-      return v && { rows: v.rows, opts: { rowNumbers: v.rowNumbers, rowClasses: v.rowClasses } };
-    },
   },
   "trim-whitespace": {
     field: "trim_preview",
@@ -1729,8 +1892,6 @@ const LIST_VIEW = {
     note: 'Ô tô nền = ô đã sửa, hiện "trước → sau" · ␣ dấu cách · ⇥ tab · ⏎ xuống dòng · ⍽ khoảng trắng cứng · ⟨ZW⟩ ký tự vô hình. Các dòng khác giữ nguyên.',
     // Ô đã sửa tô nền (class is-changed).
     tableOpts: (d) => ({ rowNumbers: d.row_numbers, cellClasses: d.cell_changed.map((row) => row.map((c) => (c ? "is-changed" : ""))) }),
-    resultDims: (data, d) => `${tableDims(fmtCount(data.stats.final_row_count), (resultRowsOf(data)[0] || []).length)} · ${d.changed_cell_count} ô đã sửa`,
-    fullView: (data, d) => buildTrimFullView(data, d),
   },
   "blanks": {
     field: "blank_preview",
@@ -1748,8 +1909,6 @@ const LIST_VIEW = {
       rowClasses: d.row_status.map((x) => (x === "remove" ? "is-removed" : "")),
       cellClasses: d.cell_flagged.map((row) => row.map((c) => (c ? "is-flagged" : ""))),
     }),
-    resultDims: (data, d) => `${fmtCount(data.stats.original_row_count)} dòng · ${d.filled_cell_count} ô đã điền · ${d.removed_row_count} dòng đã xoá · còn ${fmtCount(data.stats.final_row_count)} dòng`,
-    fullView: (data, d) => buildBlankFullView(data, d),
   },
   "format-noise": {
     field: "format_preview",
@@ -1762,14 +1921,6 @@ const LIST_VIEW = {
     note: 'Ô tô nền = ô sai định dạng · các dòng khác giữ nguyên. Đoán sai kiểu cột thì sửa ở bảng bên dưới rồi chạy lại.',
     // Ô sai tô nền (class is-flagged).
     tableOpts: (d) => ({ rowNumbers: d.row_numbers, cellClasses: d.cell_flagged.map((row) => row.map((c) => (c ? "is-flagged" : ""))) }),
-    resultDims: (data, d) => {
-      const n = fmtCount(data.stats.original_row_count);
-      if (data.stats.manual_fixed_count !== undefined) return `${n} dòng · ${data.stats.manual_fixed_count} ô đã sửa tay · còn ${data.stats.still_wrong_count} ô sai`;
-      if (data.stats.removed_row_count > 0) return `${n} dòng · ${d.flagged_row_count} dòng sai · ${data.stats.removed_row_count} dòng đã xoá · còn ${fmtCount(data.stats.final_row_count)} dòng`;
-      if (data.stats.cells_changed > 0) return `${n} dòng · ${d.flagged_cell_count} ô sai đã để trống`;
-      return `${n} dòng · ${d.flagged_cell_count} ô sai (chưa sửa)`;
-    },
-    fullView: (data, d) => buildFormatFullView(data, d),
   },
 };
 function clearListView() {
@@ -3408,7 +3559,7 @@ $("cf-detect-btn").addEventListener("click", async () => {
     setStatus($(T.status), unchecked ? `⚠ Không thấy dòng sai, nhưng ${ei.skipped_rows}/${ei.total_rows} dòng chưa kiểm được` : "✅ Không phát hiện lỗi nào · dữ liệu giữ nguyên", unchecked ? "is-warn" : "is-ok");
     if (multi) $("cf-handling").hidden = false; // vẫn cho xem bảng "cột nào 0 lỗi"
     if (data.result_text) {
-      recordPipeStep(`${label} (không đổi)`, data.result_text, "csv", inp.label, fresh, inp.source);
+      recordPipeStep(`${label} (không đổi)`, data.result_text, "csv", inp.label, fresh, inp.source, fresh ? null : state.pipe.track); // dữ liệu không đổi: giữ nguyên đánh dấu của các bước trước
       $(T.download).disabled = false;
       renderContinuePanel("cf");
       state.cf.detect.sig = cfSignature(); // recordPipeStep đổi đầu vào sang kết quả này: không tính là "đã đổi"

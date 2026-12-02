@@ -2340,6 +2340,25 @@ KHÔNG còn là luồng người dùng thấy. Việc nợ chưa làm xem mục 
     - **E. Hai ô tick** «Xoá dòng / cột trống hoàn toàn (N dòng / N cột)» chỉ hiện khi đầu vào có dòng / cột như vậy; khi ẩn thì gửi `false` (`blankCheckOn`).
     - **Kiểm chứng:** Playwright: sắp xếp theo ô trống, chip kiểu, ô tick hiện / ẩn đúng số lượng, gợi ý (age → trung vị, city → phổ biến nhất), «Áp cho tất cả», bấm ✎ hiện ô chọn, dự kiến «xoá 10 dòng (10 → 0)» khớp kết quả thật của backend, «Điền tay từng ô» vẫn chạy đúng (điền 2 ô, dự kiến 2 ô) ở màn 1500px và 420px (không tràn ngang), 0 lỗi JS; `tests/test_purge.py` 21 đạt, `tests/test_fd_majority.py` 30 đạt.
 
+77. **2/12/2026 — Bảng đánh dấu CỘNG DỒN cho chuỗi tool Tự động: đầu vào của tool sau = bảng Kết quả của tool trước, Kết quả có hàng nút lọc (Quân yêu cầu) — ĐÃ XONG, ĐÃ TEST (chưa commit lúc ghi):**
+    - **Trước:** bảng Kết quả của mỗi tool Tự động hiện đủ dòng kèm đánh dấu (mục 66–69) nhưng khi bấm «Xử lý tiếp bằng» thì bảng Đầu vào của tool sau chỉ hiện file đã sạch, mất dấu dòng đã xoá / ô đã sửa ở bước trước.
+    - **Nay (`workspace.js`, khối "Bảng đánh dấu cộng dồn (track)"):** trình duyệt giữ 1 `track` theo ĐÚNG các dòng của file đầu chuỗi: `{header, rows:[{n, vals, alive, removedBy, kept, cells{cột:{before}}, flagged, kinds}], removedColumns, stats}`.
+      `STEP_ENTRIES[tool]` đổi danh sách riêng của backend (dòng trùng, ô đã sửa, ô trống, ô sai định dạng) thành "việc đã làm trên từng dòng đầu vào của bước"; `stepToTrack(base, data, step, tool)` gộp vào track của các bước trước
+      (KHÔNG sửa track cũ vì Hoàn tác còn cần; dòng đầu vào thứ k của bước = dòng còn sống thứ k của track; dòng xoá giữ giá trị lúc bị xoá; ô sửa giữ giá trị cũ NHẤT; không khớp / danh sách bị cắt thì trả null và hiện bảng kết quả thường).
+      `state.pipe.track` = của đầu vào đã chốt (khớp `inputText`), `state.pipe.resultTrack` = sau lần chạy gần nhất; `startChain` chốt `track = resultTrack`, snapshot Hoàn tác có kèm `track`, «Về gốc» và tool không đánh dấu được (Cần cấu hình áp dụng, Chuyển đổi) đặt `track = null`
+      (Cần cấu hình «không đổi» thì giữ track); chạy trên file / text mới thì chuỗi mới.
+    - **Đầu vào nối tiếp** (`renderPipePreview`, nhóm Tự động + Cần cấu hình): hiện `track` kiểu "Tất cả" y hệt bảng Kết quả của bước trước (cột "Kết quả": Giữ / Xoá / Sửa / Báo + tên tool; dòng gạch ngang; ô tô nền "trước → sau"); chú thích 1 câu "Dòng gạch ngang đã bị xoá ở bước trước, không đưa vào bước này".
+      Tool sau vẫn xử lý CHỈ dữ liệu sạch (`inputText`); dòng gạch ngang chỉ để xem. Chuyển đổi (cv) vẫn hiện bảng thường.
+    - **Kết quả (khung 02, nhóm Tự động)** (`showTrackResult`, `applyTrackFilter`, `#ft-result-filters`, CSS `.ws-filter-btn`): hàng nút lọc kèm số lượng: **Tất cả** (mọi dòng của file đầu chuỗi, giữ SỐ DÒNG GỐC) · **Dữ liệu sạch** (đúng file tải xuống: không đánh dấu, đánh số lại từ 1)
+      · **Dòng đã xoá** · từng loại đã xảy ra trong chuỗi (**Dòng trùng**, **Khoảng trắng**, **Ô trống**, **Sai định dạng**; đếm số dòng mang loại đó, dòng trùng tính cả bản được giữ). Đánh dấu CỘNG DỒN qua các bước. Dòng thống kê góc phải: "N dòng · K dòng đã xoá · M ô đã sửa · còn R dòng".
+      Vẽ theo trang (`mountPagedTable`, chỉ dựng 1.000 dòng mỗi lần), danh sách lọc nhớ lại để chuyển qua lại không lọc lại.
+    - **Backend:** `preview_blank_changes()` trả thêm `raw_rows` (giá trị GỐC; `rows` có ô đổi thành "trước → sau" nên không dùng làm giá trị gốc được). **Sửa kèm lỗi có sẵn từ lâu:** `app.config["MAX_FORM_MEMORY_SIZE"]` = 50 MB (Werkzeug mặc định chỉ nhận trường chữ tối đa 500 KB;
+      nối tiếp tool gửi cả bảng bằng trường `text` nên bảng lớn hơn ~500 KB bị 413 ở bước thứ hai).
+    - **Đã xoá:** 4 hàm `build*FullView` và các trường `fullView` / `resultDims` trong `LIST_VIEW` (thay bằng track). Phần "Xem ..." của `LIST_VIEW` còn lại là mã chết (cả 4 tool đã `inResult`), chưa dọn.
+    - **Kiểm chứng:** Playwright (script ngoài repo): chuỗi Xoá dòng trùng → Cắt khoảng trắng → Ô trống (8 dòng): đầu vào bước 2 đủ 8 dòng, 2 dòng Xoá giống kết quả bước 1; kết quả bước 2 cộng dồn đủ 2 loại, nút lọc đúng số, lọc "Khoảng trắng" / "Dòng đã xoá" / "Dữ liệu sạch" đúng dòng; bước 3 Ô trống xoá thêm dòng; "Dữ liệu sạch" = đúng số dòng file tải xuống;
+      Xoá dòng trùng → Sai định dạng (xoá cả dòng) → sang Cần cấu hình: bảng đầu vào Cần cấu hình giống bảng Kết quả (13 dòng, 2 Xoá), Hoàn tác về bảng của bước trước; file 110.000 dòng (100.000 ô sửa): bước thứ hai 4,3 giây, chia trang đúng; test Ô trống «Điền tay» cũ vẫn đạt; không lỗi JS.
+    - **Giới hạn:** track nằm trong RAM trình duyệt (như cả chuỗi nối tiếp); Cần cấu hình + Chuyển đổi không tạo đánh dấu mới (chạy chúng thì chuỗi đánh dấu dừng lại, bước sau bắt đầu lại từ dữ liệu của chúng); tool Ô trống xoá cột trống hoàn toàn thì cột đó biến khỏi bảng (ghi trong chú thích).
+
 ## Kế hoạch tiếp theo (chưa code) — THỨ TỰ đã thống nhất
 
 - [x] Tạo bộ dữ liệu lớn hơn để luyện lại 7 detector hiện có
