@@ -2330,6 +2330,8 @@ KHÔNG còn là luồng người dùng thấy. Việc nợ chưa làm xem mục 
     - **Lưu ý:** giới hạn tính trên cả body request (file + trường form), không phải đúng dung lượng file; dán text qua ô «Dán text» cũng bị chặn ở 50 MB. Trước đó đã thử file 10,7 MB (200.000 dòng) chạy ổn.
     - **Kiểm chứng:** Flask test client: file 51 MB → 413 + câu tiếng Việt ở `/api/upload`, `/api/noise-tools/remove-duplicates`, `/api/convert/delimiter`; file nhỏ vẫn 200; `tests/test_purge.py` 21 đạt; Playwright: chọn file 51 MB ở Tự động báo lỗi, không hiện bảng xem trước, 0 lỗi JS.
 
+75. **2/12/2026 — Bỏ dòng «Đang dùng kết quả của bước trước (…)» khi bấm «Xử lý tiếp bằng» (Quân yêu cầu) — ĐÃ XONG (chưa commit lúc ghi):** `startChain()` trong `workspace.js` không còn đặt dòng trạng thái này (dải đen «Đang dùng: … · đã qua: …» đã nói đủ).
+
 ## Kế hoạch tiếp theo (chưa code) — THỨ TỰ đã thống nhất
 
 - [x] Tạo bộ dữ liệu lớn hơn để luyện lại 7 detector hiện có

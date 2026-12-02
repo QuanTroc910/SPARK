@@ -1383,8 +1383,7 @@ function startChain(g, tool) {
   activateTool(g, tool);
   p.forceNewUpload = false;
   renderPipeStrips();
-  const fromText = `📥 Đang dùng kết quả của bước trước (${state.pipe.steps.map((s) => s.label).join(" → ")}).`;
-  setStatus($(TOOLSEC[g].status), fromText, "is-ok");
+  // Không còn dòng "Đang dùng kết quả của bước trước…": dải đen nối tiếp phía trên đã ghi đủ "đã qua: …".
   // (Cần cấu hình: renderPipeStrips() ở trên đã đọc cột của đầu vào nối tiếp, xem refreshCfColumns)
 }
 
