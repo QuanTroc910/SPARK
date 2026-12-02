@@ -294,6 +294,10 @@ const state = {
   // currentText/Kind = kết quả mới nhất = đầu vào của tool kế tiếp
   // (kind "csv" hoặc "json" -- JSON chỉ nối tiếp được sang JSON → CSV).
   pipe: { active: false, originalLabel: "", originalSource: null, originalText: null, originalKind: "csv", currentText: null, currentKind: "csv", steps: [], forceNewUpload: false,
+          // 2/12/2026: ĐẦU VÀO của lần chạy kế tiếp tách khỏi KẾT QUẢ mới nhất. currentText/Kind = kết quả lần chạy gần nhất (để tải về, để
+          // "Xử lý tiếp bằng"); inputText/Kind + steps + chained = chuỗi đã CHỐT làm đầu vào (chỉ đổi khi bấm "Xử lý tiếp bằng", Hoàn tác, Về gốc).
+          // chained = false: đầu vào là file / text người dùng đưa vào (bảng 01 giữ nguyên file gốc sau khi chạy). resultStep = nhãn bước vừa chạy.
+          inputText: null, inputKind: "csv", chained: false, resultStep: null,
           // Nút "Hoàn tác": mỗi bước mới ghi lại TRẠNG THÁI TRƯỚC ĐÓ ({text, kind, steps}) vào đây, giữ tối đa PIPE_UNDO_MAX bước gần nhất.
           // Bước đầu tiên của chuỗi không có snapshot (trước nó là file gốc) nên hoàn tác bước đó = "về gốc" (loadPipeOriginal).
           undoStack: [] },
@@ -901,7 +905,7 @@ function toolAccepts(g, tool, kind) {
 }
 function pipeUsable(g) {
   const p = state.pipe;
-  return p.active && !p.forceNewUpload && toolAccepts(g, state[g].tool, p.currentKind);
+  return p.chained && !p.forceNewUpload && toolAccepts(g, state[g].tool, p.inputKind);
 }
 
 /* ----- Đọc nhanh nội dung file để XEM TRƯỚC (chỉ hiển thị; xử lý thật luôn
@@ -939,11 +943,11 @@ function fillPreviewCard(g, label, dims, rows, note, tableOpts) {
 function renderPipePreview(g) {
   const p = state.pipe;
   const stepsText = p.steps.length ? `Đầu vào hiện tại = kết quả sau: ${p.steps.map((s) => s.label).join(" → ")}` : "";
-  if (p.currentKind === "json") {
-    fillPreviewCard(g, p.originalLabel, `JSON · ${(p.currentText || "").length} ký tự`, null, stepsText || "Đầu vào hiện tại là JSON.");
+  if (p.inputKind === "json") {
+    fillPreviewCard(g, p.originalLabel, `JSON · ${(p.inputText || "").length} ký tự`, null, stepsText || "Đầu vào hiện tại là JSON.");
     return;
   }
-  const { rows, totalDataRows } = g === "cv" ? naiveParseCsvPreview(p.currentText || "", PREVIEW_ROWS) : csvPreviewFull(p.currentText || "");
+  const { rows, totalDataRows } = g === "cv" ? naiveParseCsvPreview(p.inputText || "", PREVIEW_ROWS) : csvPreviewFull(p.inputText || "");
   const colCount = rows.length ? rows[0].length : 0;
   fillPreviewCard(g, p.originalLabel, tableDims(totalDataRows, colCount), rows, stepsText);
 }
@@ -1035,7 +1039,7 @@ function collectInput(g, formData) {
   const st = state[g];
   const p = state.pipe;
   if (pipeUsable(g)) {
-    formData.append("text", p.currentText);
+    formData.append("text", p.inputText);
     return { label: p.originalLabel };
   }
   // Loại đầu vào gốc: chỉ tool JSON → CSV của Convert nhận JSON, mọi tool khác nhận CSV/Excel.
@@ -1057,14 +1061,14 @@ function renderPipeStrips() {
   const stepsText = p.steps.length ? ` · đã qua: ${p.steps.map((s) => s.label).join(" → ")}` : " · chưa xử lý bước nào";
   Object.keys(TOOLSEC).forEach((g) => {
     const strip = $(TOOLSEC[g].strip);
-    strip.hidden = !p.active;
-    if (p.active) strip.querySelector(".pipe-strip-text").innerHTML = `📄 Đang dùng: <strong>${escapeHtml(p.originalLabel)}</strong>${escapeHtml(stepsText)}`;
+    strip.hidden = !p.chained; // chỉ hiện khi đầu vào là kết quả bước trước (đã bấm "Xử lý tiếp bằng"); file gốc thì bảng 01 tự nói rõ
+    if (p.chained) strip.querySelector(".pipe-strip-text").innerHTML = `📄 Đang dùng: <strong>${escapeHtml(p.originalLabel)}</strong>${escapeHtml(stepsText)}`;
     // Nút Hoàn tác: có bước để lùi (còn snapshot) hoặc đang ở đúng bước đầu (lùi = về dữ liệu gốc); hết thì ẩn.
     const undoBtn = strip.querySelector(".pipe-undo-btn");
     if (undoBtn) {
-      const canUndo = p.active && p.steps.length > 0 && (p.undoStack.length > 0 || p.steps.length === 1);
+      const canUndo = p.chained && p.steps.length > 0;
       undoBtn.hidden = !canUndo;
-      if (canUndo) undoBtn.title = `Hoàn tác «${p.steps[p.steps.length - 1].label}»${p.undoStack.length ? "" : " (quay về dữ liệu gốc)"}`;
+      if (canUndo) undoBtn.title = `Bỏ bước «${p.steps[p.steps.length - 1].label}» khỏi đầu vào${p.undoStack.length ? "" : " (quay về dữ liệu gốc)"}`;
     }
     renderInputArea(g);
   });
@@ -1138,6 +1142,10 @@ async function resetPipeToOriginal(btn, g) {
   }
   p.currentText = original.text;
   p.currentKind = original.kind;
+  p.inputText = original.text; // đầu vào = dữ liệu gốc của chuỗi, chưa qua bước nào
+  p.inputKind = original.kind;
+  p.chained = true;
+  p.resultStep = null;
   p.steps = [];
   p.undoStack = [];
   p.forceNewUpload = false;
@@ -1154,7 +1162,8 @@ document.querySelectorAll(".pipe-reset-btn").forEach((btn) => {
     await resetPipeToOriginal(btn, pipeGroupOfButton(btn));
   });
 });
-// Hoàn tác BƯỚC CUỐI: quay về trạng thái ngay trước bước đó (tối đa PIPE_UNDO_MAX bước gần nhất). Còn đúng 1 bước thì quay về dữ liệu gốc.
+// Hoàn tác BƯỚC CUỐI của đầu vào: bỏ bước vừa chốt bằng "Xử lý tiếp bằng", quay về đầu vào ngay trước đó (tối đa PIPE_UNDO_MAX bước gần nhất).
+// Hết snapshot thì quay về dữ liệu gốc. (Kết quả của lần Chạy chưa chốt thì không cần hoàn tác: đầu vào vẫn nguyên, chạy lại là được.)
 document.querySelectorAll(".pipe-undo-btn").forEach((btn) => {
   btn.addEventListener("click", async () => {
     const p = state.pipe;
@@ -1163,6 +1172,8 @@ document.querySelectorAll(".pipe-undo-btn").forEach((btn) => {
     const undone = p.steps[p.steps.length - 1];
     if (p.undoStack.length) {
       const snap = p.undoStack.pop();
+      p.inputText = snap.text;
+      p.inputKind = snap.kind;
       p.currentText = snap.text;
       p.currentKind = snap.kind;
       p.steps = snap.steps;
@@ -1181,22 +1192,22 @@ document.querySelectorAll(".pipe-undo-btn").forEach((btn) => {
 function recordPipeStep(label, text, kind, inputLabel, fresh, source) {
   const p = state.pipe;
   if (!p.active || fresh) {
-    p.active = false;
+    // Lần chạy trên file / text MỚI: bắt đầu chuỗi mới. Đầu vào vẫn là file gốc (chained = false) nên bảng 01 không đổi.
     p.active = true;
+    p.chained = false;
+    p.inputText = null;
+    p.inputKind = kind;
     p.originalSource = source || null; // đầu vào THẬT của chuỗi mới (không có thì "về gốc" dùng dự phòng bên dưới)
     p.originalText = text;
     p.originalKind = kind;
     p.originalLabel = inputLabel;
     p.steps = [];
     p.undoStack = []; // chuỗi mới: không còn gì để hoàn tác của chuỗi cũ
-  } else {
-    // Ghi lại trạng thái TRƯỚC bước này để nút Hoàn tác quay về được (chỉ giữ THAM CHIẾU tới chuỗi chữ cũ, không copy dữ liệu).
-    p.undoStack.push({ text: p.currentText, kind: p.currentKind, steps: p.steps.slice() });
-    if (p.undoStack.length > PIPE_UNDO_MAX) p.undoStack.shift();
   }
+  // Chạy lần nào cũng chỉ ghi KẾT QUẢ (để tải về / xử lý tiếp), KHÔNG đổi đầu vào: chạy lại cùng đầu vào cho kết quả mới thay kết quả cũ.
   p.currentText = text;
   p.currentKind = kind;
-  p.steps.push({ label });
+  p.resultStep = { label };
   p.forceNewUpload = false;
   renderPipeStrips();
 }
@@ -1273,7 +1284,7 @@ Object.keys(TOOLSEC).forEach((g) => {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = (p.steps.length > 1 ? "da-xu-ly" : state[g].tool) + (isJson ? ".json" : ".csv");
+    a.download = (p.steps.length > 0 ? "da-xu-ly" : state[g].tool) + (isJson ? ".json" : ".csv");
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -1348,9 +1359,23 @@ function sendPipeToClassNoise() {
 }
 // Mang kết quả hiện tại sang tool đích (có thể ở nhóm khác).
 function startChain(g, tool) {
+  const p = state.pipe;
+  // CHỐT kết quả vừa có thành đầu vào mới: ghi lại đầu vào cũ để Hoàn tác, thêm bước vừa chạy vào "đã qua".
+  if (p.currentText != null && p.resultStep) {
+    // Đầu vào cũ là file gốc (chưa chain) thì không có snapshot: hoàn tác bước đầu = "về gốc" (loadPipeOriginal).
+    if (p.chained) {
+      p.undoStack.push({ text: p.inputText, kind: p.inputKind, steps: p.steps.slice() });
+      if (p.undoStack.length > PIPE_UNDO_MAX) p.undoStack.shift();
+    }
+    p.steps.push(p.resultStep);
+    p.inputText = p.currentText;
+    p.inputKind = p.currentKind;
+    p.chained = true;
+    p.resultStep = null;
+  }
   switchSection(TOOLSEC[g].section);
   activateTool(g, tool);
-  state.pipe.forceNewUpload = false;
+  p.forceNewUpload = false;
   renderPipeStrips();
   const fromText = `📥 Đang dùng kết quả của bước trước (${state.pipe.steps.map((s) => s.label).join(" → ")}).`;
   setStatus($(TOOLSEC[g].status), fromText, "is-ok");
@@ -1395,7 +1420,7 @@ function activateTool(g, tool) {
   if (g === "cf") renderCfOptions();
   // Đang nối tiếp mà bấm sang tool không nhận loại dữ liệu hiện có (vd đổi
   // delimiter trên JSON) -> tự chuyển về chọn file mới cho tool đó.
-  if (state.pipe.active && !toolAccepts(g, tool, state.pipe.currentKind)) state.pipe.forceNewUpload = true;
+  if (state.pipe.chained && !toolAccepts(g, tool, state.pipe.inputKind)) state.pipe.forceNewUpload = true;
   renderInputArea(g);
   resetResult(g);
   if (g === "ft") refreshFtColumns();
@@ -1788,7 +1813,7 @@ function hashText(text) {
 function ftInputSource() {
   const st = state.ft;
   const p = state.pipe;
-  if (pipeUsable("ft")) return { text: p.currentText, pipe: true, sig: `pipe:${p.steps.length}:${p.currentText.length}:${hashText(p.currentText)}` };
+  if (pipeUsable("ft")) return { text: p.inputText, pipe: true, sig: `pipe:${p.steps.length}:${p.inputText.length}:${hashText(p.inputText)}` };
   if (st.inputMode === "file") {
     const f = st.selectedFile;
     return f ? { file: f, pipe: false, sig: `file:${f.name}:${f.size}:${f.lastModified}` } : null;
@@ -2475,7 +2500,7 @@ async function cfInspect(source, label, opts) {
 function cfInputSource() {
   const st = state.cf;
   const p = state.pipe;
-  if (pipeUsable("cf")) return { text: p.currentText, pipe: true, label: p.originalLabel, sig: `pipe:${p.steps.length}:${p.currentText.length}:${hashText(p.currentText)}` };
+  if (pipeUsable("cf")) return { text: p.inputText, pipe: true, label: p.originalLabel, sig: `pipe:${p.steps.length}:${p.inputText.length}:${hashText(p.inputText)}` };
   if (st.inputMode === "file") {
     const f = st.selectedFile;
     return f ? { file: f, pipe: false, label: f.name, sig: `file:${f.name}:${f.size}:${f.lastModified}` } : null;

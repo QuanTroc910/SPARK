@@ -2317,6 +2317,13 @@ KHÔNG còn là luồng người dùng thấy. Việc nợ chưa làm xem mục 
     - **JS:** `setStatus()` (workspace.js, qua `stripLeadEmoji`) và `setStatusMessage()` (workspace-flow.js) bỏ emoji ✅ ⚠ ❌ đứng đầu chữ; `setStatus` viết hoa chữ đầu. Đã bỏ emoji ở `chDoneText`, "Sẽ …" / "Bỏ toàn bộ…" của hộp xác nhận Nhãn sai, `class-warn-line`, `hint-note` cảnh báo chuẩn bị, `cf-stale-note`.
     - **Chưa đổi:** `#class-warning-card` (khung cảnh báo nhiều dòng của Nhãn sai, vẫn nền vàng nhạt), `.cf-live` (dòng ✓/✗ kiểm tra khi gõ), `.cf-sum-warn` / `.cf-expr-warn`, `.cf-confirm`-kiểu khác nếu có.
 
+73. **2/12/2026 — Bảng «Đầu vào» (khung 01) giữ nguyên file gốc sau khi Chạy; chỉ đổi khi bấm «Xử lý tiếp bằng» (Quân yêu cầu, cách 1, cả 3 nhóm) — ĐÃ XONG, ĐÃ CHẠY THỬ TRÊN TRÌNH DUYỆT (chưa commit lúc ghi):**
+    - **Trước:** Chạy xong thì kết quả tự thành đầu vào (bảng 01 đổi 313 → 305 dòng, dòng chữ "Đầu vào hiện tại = kết quả sau…"), chạy lại sẽ chồng lên kết quả cũ.
+    - **Nay (`workspace.js`, `state.pipe`):** tách ĐẦU VÀO khỏi KẾT QUẢ. `currentText/Kind` = kết quả lần chạy gần nhất (để tải về / «Xử lý tiếp bằng» / chuyển sang Nhãn sai); `inputText/Kind` + `steps` + `chained` = đầu vào đã CHỐT. `chained = false` = đầu vào là file/text người dùng đưa vào: bảng 01 vẫn là file gốc, chạy lại luôn bắt đầu từ file gốc (kết quả mới thay kết quả cũ, không chồng). Chỉ `startChain()` (bấm «Xử lý tiếp bằng») mới chốt kết quả thành đầu vào (ghi snapshot để Hoàn tác, thêm bước vào «đã qua»), lúc đó bảng 01 hiện kết quả đó + dải đen nối tiếp.
+    - **Dải đen «Đang dùng … đã qua …»** chỉ hiện khi `chained`. **Hoàn tác** = bỏ bước vừa chốt khỏi đầu vào (hết snapshot thì về dữ liệu gốc); kết quả chưa chốt không cần hoàn tác vì đầu vào chưa đổi. «Bắt đầu lại từ gốc» đặt `chained = true` với dữ liệu gốc, `steps = []`.
+    - **Đọc `inputText` ở:** `collectInput`, `ftInputSource`, `cfInputSource`, `renderPipePreview`, `pipeUsable`; kết quả đọc `currentText` ở: tải xuống, panel «Xử lý tiếp», `sendPipeToClassNoise`.
+    - **Kiểm chứng (Playwright, script ngoài repo):** Xoá dòng trùng 12 dòng → bảng trái vẫn 12 sau Chạy, chạy lại vẫn 12; «Xử lý tiếp bằng» Cắt khoảng trắng → bảng trái = 10 dòng, chạy bước 2 vẫn 10, dải hiện «đã qua: Xoá dòng trùng»; Hoàn tác → về 12 dòng gốc; chuyển sang Cần cấu hình: đầu vào 10 dòng, cột đọc đúng; Cần cấu hình chạy thẳng + Áp dụng: bảng trái vẫn gốc 5 dòng; Chuyển đổi chạy thẳng: dải ẩn; 0 lỗi JS.
+
 ## Kế hoạch tiếp theo (chưa code) — THỨ TỰ đã thống nhất
 
 - [x] Tạo bộ dữ liệu lớn hơn để luyện lại 7 detector hiện có
