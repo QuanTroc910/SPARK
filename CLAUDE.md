@@ -2359,6 +2359,12 @@ KHÔNG còn là luồng người dùng thấy. Việc nợ chưa làm xem mục 
       Xoá dòng trùng → Sai định dạng (xoá cả dòng) → sang Cần cấu hình: bảng đầu vào Cần cấu hình giống bảng Kết quả (13 dòng, 2 Xoá), Hoàn tác về bảng của bước trước; file 110.000 dòng (100.000 ô sửa): bước thứ hai 4,3 giây, chia trang đúng; test Ô trống «Điền tay» cũ vẫn đạt; không lỗi JS.
     - **Giới hạn:** track nằm trong RAM trình duyệt (như cả chuỗi nối tiếp); Cần cấu hình + Chuyển đổi không tạo đánh dấu mới (chạy chúng thì chuỗi đánh dấu dừng lại, bước sau bắt đầu lại từ dữ liệu của chúng); tool Ô trống xoá cột trống hoàn toàn thì cột đó biến khỏi bảng (ghi trong chú thích).
 
+78. **2/12/2026 — Hoàn tác bước cuối trả lại ĐÚNG màn hình trước khi «Xử lý tiếp bằng» (Quân yêu cầu) — ĐÃ XONG, ĐÃ TEST (chưa commit lúc ghi):**
+    - **Trước:** Hoàn tác bước đầu tiên của chuỗi gọi «về gốc»: xoá hết kết quả, tab Xoá dòng trùng mất bảng Kết quả. **Nay:** mỗi bước đã chốt giữ thêm `result` {text, kind, track}, `view` {g, tool, status} (chỉ tool Tự động) và `fromRaw` (trước nó là file gốc).
+      Hoàn tác (`.pipe-undo-btn` trong `workspace.js`): lùi đầu vào (snapshot, hoặc về file gốc `chained = false` nếu `fromRaw`), rồi mở lại tab của bước vừa huỷ + bảng Kết quả (có hàng nút lọc) + nút tải + «Xử lý tiếp bằng»; bấm «Xử lý tiếp bằng» lần nữa vẫn chốt lại được.
+      Bước của Cần cấu hình / Chuyển đổi (không có `view`) và trường hợp hết snapshot giữa chuỗi dài vẫn dùng đường cũ (`resetPipeToOriginal`).
+    - **Kiểm chứng:** Playwright: Xoá dòng trùng → Cắt khoảng trắng → Hoàn tác = tab Xoá dòng trùng, đầu vào là file gốc 6 dòng, kết quả 6 dòng 2 dòng Xoá + nút lọc, tải xuống bật, dải đen ẩn, chain lại đúng; bộ test track vẫn đạt.
+
 ## Kế hoạch tiếp theo (chưa code) — THỨ TỰ đã thống nhất
 
 - [x] Tạo bộ dữ liệu lớn hơn để luyện lại 7 detector hiện có

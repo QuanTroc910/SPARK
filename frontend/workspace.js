@@ -1194,18 +1194,46 @@ document.querySelectorAll(".pipe-undo-btn").forEach((btn) => {
     if (state.cf.applyBusy || !p.steps.length) return;
     const g = pipeGroupOfButton(btn);
     const undone = p.steps[p.steps.length - 1];
-    if (p.undoStack.length) {
-      const snap = p.undoStack.pop();
-      p.inputText = snap.text;
-      p.inputKind = snap.kind;
-      p.currentText = snap.text;
-      p.currentKind = snap.kind;
-      p.steps = snap.steps;
-      p.track = snap.track || null;
+    const canRestoreView = !!(undone.view && undone.result);
+    if (p.undoStack.length || (undone.fromRaw && canRestoreView)) {
+      if (p.undoStack.length) {
+        const snap = p.undoStack.pop();
+        p.inputText = snap.text;
+        p.inputKind = snap.kind;
+        p.steps = snap.steps;
+        p.track = snap.track || null;
+      } else {
+        // Hoàn tác bước đầu tiên: đầu vào trở lại là file gốc (bảng 01 như lúc chưa «Xử lý tiếp bằng»), không phải «về gốc».
+        p.chained = false;
+        p.inputText = null;
+        p.inputKind = undone.result.kind;
+        p.steps = [];
+        p.track = null;
+      }
+      p.currentText = undone.result ? undone.result.text : p.inputText;
+      p.currentKind = undone.result ? undone.result.kind : p.inputKind;
       p.resultTrack = null;
       p.forceNewUpload = false;
       renderPipeStrips();
       Object.keys(TOOLSEC).forEach(resetResult); // bảng kết quả đang hiện là của bước vừa bị huỷ nên không còn đúng
+      if (canRestoreView) {
+        // Trả lại đúng màn hình trước khi bấm «Xử lý tiếp bằng»: tool của bước vừa huỷ + kết quả của nó (chưa chốt, bấm lại được).
+        p.resultStep = undone;
+        p.resultTrack = undone.result.track;
+        p.currentText = undone.result.text;
+        p.currentKind = undone.result.kind;
+        switchSection(TOOLSEC[undone.view.g].section);
+        activateTool(undone.view.g, undone.view.tool);
+        if (undone.result.track) showTrackResult(undone.label, undone.result.track);
+        else {
+          const rows = parseCsvFull(undone.result.text);
+          showResultTable("ft", undone.label, rows, tableDims(Math.max(0, rows.length - 1), rows.length ? rows[0].length : 0));
+        }
+        $(TOOLSEC.ft.download).disabled = false;
+        setStatus($(TOOLSEC.ft.status), undone.view.status, "is-ok");
+        renderContinuePanel("ft");
+        return;
+      }
     } else if (!(await resetPipeToOriginal(btn, g))) {
       return; // không lấy lại được file gốc (lỗi đã hiện ở khung lỗi của nhóm)
     }
@@ -1398,6 +1426,8 @@ function startChain(g, tool) {
       p.undoStack.push({ text: p.inputText, kind: p.inputKind, steps: p.steps.slice(), track: p.track });
       if (p.undoStack.length > PIPE_UNDO_MAX) p.undoStack.shift();
     }
+    p.resultStep.result = { text: p.currentText, kind: p.currentKind, track: p.resultTrack }; // Hoàn tác trả lại đúng kết quả này
+    p.resultStep.fromRaw = !p.chained; // bước đầu tiên: trước nó là file gốc người dùng đưa vào
     p.steps.push(p.resultStep);
     p.track = p.resultTrack;
     p.inputText = p.currentText;
@@ -1562,6 +1592,7 @@ $("ft-run-btn").addEventListener("click", async () => {
   // thì danh sách đã nằm ngay trong bảng Kết quả nên không có nút.
   state.ft.listView = lv && !lv.inResult && listData ? { kind: tool, data: listData, showing: false } : null;
   recordPipeStep(TOOL_TAB_LABEL[tool], data.result_text, "csv", inp.label, fresh, inp.source, track);
+  state.pipe.resultStep.view = { g: "ft", tool, status: statusFromStats(data.stats) }; // để Hoàn tác dựng lại đúng màn hình này
   renderListButton();
   if (tool === "format-noise") {
     state.ft.formatEdits = {}; // đầu vào đã chuyển sang kết quả bước này: giá trị gõ của lần trước không còn áp dụng
