@@ -11,10 +11,9 @@ from .config import (
 from .cross_field_rules import CROSS_FIELD_RULE_DETECTORS, describe_rule
 from .detectors import DETECTORS, EMAIL_RE, INTEGER_RE, PHONE_RE, detect_duplicate_rows
 
-
+# load data
 def load_data(file_path: str) -> pd.DataFrame:
     """Đọc file CSV/Excel thành DataFrame.
-
     Ép hết mọi cột về kiểu str và tắt việc pandas tự suy đoán "giá trị thiếu"
     (keep_default_na=False, na_filter=False) -- vì chính các detector trong
     detectors.py mới là nơi quyết định thế nào là "thiếu", ta không muốn
@@ -38,7 +37,7 @@ _COMMON_DATE_FORMATS = ["%Y-%m-%d", "%d/%m/%Y", "%m/%d/%Y", "%d-%m-%Y"]
 
 _MISSING_LOWER = frozenset(p.lower() for p in DEFAULT_MISSING_PLACEHOLDERS)
 
-
+# Loc o nhieu trc khi doan kieu du lieu cua cot
 def _non_missing_values(series: pd.Series) -> pd.Series:
     """Các giá trị KHÔNG thiếu của cột (đã cắt khoảng trắng đầu/cuối). Ô "thiếu" gồm ô trống lẫn các chuỗi "NA", "null", "none",
     "?", "-", "--"... (đúng tập `DEFAULT_MISSING_PLACEHOLDERS`): chúng KHÔNG nói gì về kiểu của cột nên không được đưa vào mẫu
@@ -46,19 +45,9 @@ def _non_missing_values(series: pd.Series) -> pd.Series:
     cleaned = series.astype(str).str.strip()
     return cleaned[~cleaned.str.lower().isin(_MISSING_LOWER)]
 
-
+# Doan kieu cot
 def guess_column_dtype(series: pd.Series, sample_size: int = 200) -> str:
-    """Đoán `ColumnDType` hợp lý nhất cho 1 cột dựa trên GIÁ TRỊ THẬT trong đó
-    -- dùng để TỰ ĐIỀN SẴN dropdown "Kiểu dữ liệu" ở Bước 3 FE ngay sau khi
-    upload file, đỡ phải người dùng tự đổi từng cột một (mặc định cũ luôn là
-    "text" cho MỌI cột, kể cả cột rõ ràng là số). Đây CHỈ là gợi ý mặc định --
-    người dùng vẫn đổi lại bình thường qua đúng dropdown đã có, không khoá gì
-    cả, không ảnh hưởng tới logic detect (cfg.dtype vẫn lấy từ lựa chọn cuối
-    cùng của người dùng khi bấm "Detect Noise", không phải giá trị đoán này).
-
-    Chỉ xét `sample_size` giá trị KHÔNG RỖNG ĐẦU TIÊN của cột (đủ để đoán đúng
-    với file lớn hàng trăm nghìn dòng, không cần quét hết).
-
+    """
     Thứ tự kiểm tra (từ ĐỊNH DẠNG CHẶT nhất tới LỎNG nhất, vì 1 giá trị có thể
     khớp nhiều kiểu cùng lúc -- vd số điện thoại cũng là 1 chuỗi số, phải kiểm
     tra PHONE trước INTEGER mới không bị đoán nhầm): email -> phone -> date ->
@@ -118,9 +107,9 @@ def guess_column_dtype(series: pd.Series, sample_size: int = 200) -> str:
 
     return ColumnDType.TEXT.value
 
-
+# Đoán khuôn ngày (chuẩn strptime) của 1 cột ngày -- thử lần lượt `_COMMON_DATE_FORMATS`,
 def guess_date_format(series: pd.Series, sample_size: int = 200) -> Optional[str]:
-    """Đoán khuôn ngày (chuẩn strptime) của 1 cột ngày -- thử lần lượt `_COMMON_DATE_FORMATS`,
+    """
     khuôn đầu tiên khớp từ 90% giá trị mẫu trở lên thì trả về; không khuôn nào khớp thì trả None
     (caller tự dùng khuôn mặc định). Cùng ngưỡng 90% và cùng cách lấy mẫu với `guess_column_dtype()`.
     Lưu ý như đã ghi ở `_COMMON_DATE_FORMATS`: không phân biệt được dd/mm với mm/dd khi mọi ngày
@@ -155,7 +144,8 @@ class NoiseFinding:
     noise_type: str
     value: Any
 
-
+# Nhận bảng dữ liệu + cấu hình người dùng chọn, chạy các detector,
+# rồi trả về một danh sách các "bản ghi lỗi" (NoiseFinding): mỗi bản ghi nói "dòng nào, cột nào, lỗi gì, giá trị gì".
 def detect_noise(
     df: pd.DataFrame,
     column_configs: list[ColumnNoiseConfig],

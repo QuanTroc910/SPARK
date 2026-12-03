@@ -1,37 +1,4 @@
-"""
-Core logic phát hiện CLASS NOISE bằng thuật toán Confident Learning
-(Northcutt, Jiang, Chuang -- "Confident Learning: Estimating Uncertainty in
-Dataset Labels", JAIR 2021), dùng Random Forest làm "core" model để lấy xác
-suất dự đoán.
 
-4 bước của thuật toán (đã giải thích chi tiết ngoài code, tóm tắt lại ở đây
-để đọc code không bị lạc):
-  Bước 1: Train Random Forest qua Stratified K-Fold CV -> lấy pred_probs
-          "trung thực" (out-of-fold) cho MỌI dòng.
-  Bước 2: Với mỗi lớp, tính ngưỡng tự tin riêng = trung bình P(lớp đó) trên
-          các dòng MANG NHÃN GHI là lớp đó (nhãn ghi có thể sai, nên đây chưa
-          chắc là các dòng "thật sự" thuộc lớp đó).
-  Bước 3: Với mỗi dòng, lọc ra các lớp vượt ngưỡng riêng của chính chúng
-          (candidates), chọn lớp có xác suất cao nhất làm "confident_class".
-  Bước 4: So confident_class với nhãn ghi trong file -- lệch thì gắn cờ nghi
-          ngờ sai nhãn, kèm "margin" để xếp hạng mức độ đáng ngờ.
-
-CẢI TIẾN (kế hoạch mục 3, 22/11/2026) -- mặc định VẪN cho ra đúng danh sách
-dòng bị gắn cờ như trước nếu đặt min_samples_leaf=1:
-  - Random Forest có min_samples_leaf (mặc định 5) và bật/tắt class_weight
-    "balanced" (xem ClassNoiseConfig).
-  - Trả thêm chỉ số chẩn đoán: "mức vượt mốc", MCC, PR-AUC (xem
-    ClassNoiseDiagnostics).
-  - Trả điểm nghi ngờ cho MỌI dòng (result.scores), không chỉ dòng bị gắn cờ --
-    để phương pháp kết hợp (kế hoạch mục 4) xếp hạng được trên cùng 1 thang.
-  - Ước lượng TỶ LỆ NHÃN SAI của cả bảng bằng cách hiệu chỉnh ma trận đếm
-    (calibrated confident joint, đúng theo bài gốc Northcutt 2021, mục 3).
-  - Hai vòng lặp từng dòng đổi sang numpy (kết quả giống hệt, nhanh hơn trên
-    bảng lớn).
-
-Module này KHÔNG phụ thuộc Flask/web -- thuần Python + pandas + scikit-learn,
-giống đúng tinh thần attribute_noise/ (logic tách biệt khỏi backend).
-"""
 
 from dataclasses import dataclass, field
 
@@ -66,20 +33,7 @@ class ClassNoiseFinding:
 
 @dataclass
 class ClassNoiseScores:
-    """Điểm nghi ngờ cho MỌI dòng dùng được (không chỉ các dòng bị gắn cờ).
 
-    Các mảng cùng độ dài và cùng thứ tự dòng với bảng đầu vào (sau khi loại dòng
-    hỏng). Dùng để so Confident Learning với các phương pháp khác trên cùng 1
-    thang, và để đổi ngưỡng gắn cờ mà không phải train lại model.
-
-    suspicion: 1 - P(nhãn ghi), với P là xác suất out-of-fold. Càng gần 1 càng
-        đáng ngờ. Khác `margin` trong finding (chỉ có ở dòng bị gắn cờ).
-    suggested_labels: nhãn KHÁC nhãn ghi mà model cho xác suất cao nhất (luôn có
-        giá trị, kể cả khi dòng không bị gắn cờ).
-    confident_labels: lớp mà Confident Learning "tự tin" dòng này thuộc về (đã
-        qua ngưỡng riêng từng lớp); chuỗi rỗng nếu không lớp nào vượt ngưỡng.
-        Dòng bị gắn cờ <=> confident_labels khác rỗng và khác nhãn ghi.
-    """
 
     row_numbers: np.ndarray
     suspicion: np.ndarray
@@ -89,16 +43,7 @@ class ClassNoiseScores:
 
 @dataclass
 class ClassNoiseDiagnostics:
-    """Các chỉ số CHẨN ĐOÁN độ tin cậy của kết quả phát hiện -- PHẢI xem
-    trước khi tin bất kỳ finding nào, vì nếu model gần như không học được gì
-    (cv_accuracy sát baseline) thì các dòng bị gắn cờ đa phần là do model dở,
-    không phải noise thật (bài học rút ra từ 1 demo thất bại có chủ đích
-    trước khi module này được viết -- xem lịch sử trò chuyện/README nội bộ).
 
-    Lưu ý chung cho các chỉ số accuracy / MCC / PR-AUC bên dưới: chúng đo model
-    đoán GIỎI TỚI ĐÂU SO VỚI NHÃN GHI, chứ không phải so với nhãn thật (không có
-    nhãn thật). Nhãn ghi bị sai thì các chỉ số này bị kéo xuống theo.
-    """
 
     n_rows_total: int
     n_rows_used: int

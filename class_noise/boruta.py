@@ -1,12 +1,4 @@
-"""Boruta (Kursa & Rudnicki, "Feature Selection with the Boruta Package", J. Stat. Softw. 36(11), 2010,
-doi 10.18637/jss.v036.i11), viết lại theo các bước của bản chuẩn BorutaPy, chỉ dùng scikit-learn + scipy.
 
-Mỗi vòng: tạo cột bóng (xáo trộn từng cột chưa bị loại) -> train Random Forest trên cột thật + cột bóng
--> cột thật có độ quan trọng > cột bóng mạnh nhất (perc = 100) thì +1 "lần thắng" -> kiểm định nhị thức cho
-các cột "chưa quyết định", hiệu chỉnh 2 bước (Benjamini-Hochberg rồi Bonferroni theo số vòng, như two_step=True
-của BorutaPy) -> "giữ" / "bỏ". Dừng khi hết cột chưa quyết định hoặc đủ max_iter vòng.
-Chỉ BỎ cột bị kết luận "bỏ"; cột "chưa quyết định" vẫn giữ (chưa chứng minh vô ích thì không bỏ).
-Khác BorutaPy duy nhất: số cây mỗi vòng cố định (mặc định 50) để chạy nhanh."""
 from dataclasses import dataclass, field
 import numpy as np
 import pandas as pd

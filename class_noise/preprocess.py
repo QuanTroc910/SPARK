@@ -51,8 +51,8 @@ class PreprocessConfig:
     max_blank_ratio: float = 0.5           # bỏ cột có hơn 50% ô trống
     identifier_unique_ratio: float = 0.95  # cột số nguyên có >= 95% giá trị khác nhau -> coi là mã định danh
     identifier_min_rows: int = 30          # dưới số dòng này không xét "định danh" (file quá nhỏ thì tỉ lệ vô nghĩa)
-    correlation_threshold: float = 0.8
-    correlation_method: str = "pearson"    # hoặc "spearman"
+    correlation_threshold: float = 0.8      # Hai cột tương quan > 0.8 thì giữ 1
+    correlation_method: str = "pearson"    # Cách đo tương quan
     n_estimators: int = 100                # số cây của Random Forest chỉ dùng để đo "mức vượt mốc" (cảnh báo độ tin cậy)
     boruta_n_estimators: int = 50          # số cây mỗi vòng của Boruta (giảm cột theo nhãn, LUÔN chạy từ 24/11/2026)
     boruta_max_iter: int = 100             # số vòng tối đa của Boruta

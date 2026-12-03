@@ -247,13 +247,10 @@ def method_findings(output: MethodOutput, recorded_labels: pd.Series | None = No
 # Lõi: gộp
 # --------------------------------------------------------------------------------------
 def compute_weights(on: dict[str, bool], quality: dict[str, float | None], alpha: float) -> dict[str, float]:
-    """Trọng số w_m (tổng = 1 trên các phương pháp đang bật; 0 nếu tắt). Xem docstring module."""
     active = [m for m, flag in on.items() if flag]
     if not active:
         return {m: 0.0 for m in on}
     uniform = 1.0 / len(active)
-    # q của phương pháp không đo được (k-NN) = trung bình q của các phương pháp có q; không
-    # có phương pháp nào có q (chỉ còn k-NN) thì chia đều.
     known = [quality[m] for m in active if quality[m] is not None]
     q_mean = float(np.mean(known)) if known else 1.0
     q = {m: (quality[m] if quality[m] is not None else q_mean) for m in active}
